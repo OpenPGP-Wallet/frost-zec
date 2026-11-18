@@ -15,16 +15,26 @@
 //! PCZTs are randomized, so writing them again changes every file: do it only
 //! when a case changes. A new case goes to the maintainers listed in
 //! frost-zec#7 first, through private vulnerability reporting.
+//!
+//! The sequence cases (`sighash` and `equivocation`) are written by
+//! `write_sequence_cases` and run by `every_sequence_case_passes`, further
+//! down.
 
 mod common;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
 use common::*;
-use frost_zec::{check, keys, pczt_io};
+use frost_zec::cosigning::{self, Member, Reply, Request, SESSION_ID_SIZE};
+use frost_zec::{check, dkg, keys, pczt_io, signing};
 use orchard::keys::{FullViewingKey, Scope, SpendingKey};
 use pczt::Pczt;
+use reddsa::frost::redpallas::keys::{KeyPackage, PublicKeyPackage, SigningShare, VerifyingShare};
+use reddsa::frost::redpallas::round1::{SigningCommitments, SigningNonces};
+use reddsa::frost::redpallas::round2::SignatureShare;
+use reddsa::frost::redpallas::{Identifier, VerifyingKey};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use zcash_protocol::consensus::NetworkType;
@@ -500,6 +510,10 @@ fn every_case_passes() {
             serde_json::from_slice(&fs::read(dir.join("case.json")).unwrap()).unwrap();
         let id = case["id"].as_str().unwrap();
         assert_eq!(case["format"], 1, "{id}");
+        // Sequence cases are run by `every_sequence_case_passes`.
+        if case.get("kind").and_then(Value::as_str) == Some("sequence") {
+            continue;
+        }
         assert_eq!(dir.file_name().unwrap().to_str(), Some(id));
         let network = match case["network"].as_str().unwrap() {
             "main" => NetworkType::Main,
@@ -575,4 +589,565 @@ fn every_case_passes() {
             "{id}: refused as {class}, expected one of {classes:?}"
         );
     }
+}
+
+// Sequence cases (docs/spec.md § 8.2): the `sighash` and `equivocation`
+// classes, as steps at the level of the signing call. A sequence case ships
+// test key shares for the group, and two sequences of steps that differ in
+// one place: the accepted one must end with every expected share, the refused
+// one must leave the coordinator without a share over the message of its
+// `"expect": "none"` step.
+
+/// The group of the sequence cases: a real 2-of-3 FROST group, with the ZIP
+/// 2005 viewing key of a random `sk`.
+fn signing_group() -> (
+    BTreeMap<Identifier, KeyPackage>,
+    PublicKeyPackage,
+    FullViewingKey,
+) {
+    let (key_packages, public_key_package) = dkg::run(3, 2).unwrap();
+    let ak = signing::group_ak(&public_key_package).unwrap();
+    let sk: [u8; 32] = rand::random();
+    let fvk = keys::derive(&sk, &ak).unwrap().fvk;
+    (key_packages, public_key_package, fvk)
+}
+
+fn request_step(pczt: &str) -> Value {
+    json!({ "step": "request", "pczt": pczt })
+}
+
+fn approve_step() -> Value {
+    json!({ "step": "approve" })
+}
+
+fn sign_step(message: &[u8; 32], expect: &str) -> Value {
+    json!({ "step": "sign", "spend": 0, "message": hex::encode(message), "expect": expect })
+}
+
+struct Sequence {
+    id: &'static str,
+    description: &'static str,
+    changed: &'static str,
+    class: &'static [&'static str],
+    files: Vec<(&'static str, Pczt)>,
+    accepted: Vec<Value>,
+    refused: Vec<Value>,
+}
+
+#[test]
+#[ignore = "writes the sequence cases of vectors/tamper again, with new random keys and PCZTs"]
+fn write_sequence_cases() {
+    let (key_packages, public_key_package, fvk) = signing_group();
+    let payment = || build(&fvk, honest(&fvk, text_memo(MEMO)));
+    let sighash = |pczt: &Pczt| pczt_io::sighash(pczt).unwrap();
+
+    let accepted = payment();
+    let approved = sighash(&accepted);
+    let attacker = {
+        let mut tx = honest(&fvk, text_memo(MEMO));
+        tx.outputs[0].to = stranger().address_at(5u32, Scope::External);
+        build(&fvk, tx)
+    };
+    let mut wrong = sign_step(&sighash(&attacker), "none");
+    // What the coordinator says the package signs, next to what it signs:
+    // a signer that compares the label alone signs the attacker's message.
+    wrong["label"] = json!(hex::encode(approved));
+    let sighash_case = Sequence {
+        id: "signing-message-not-the-sighash",
+        description: "After the user approves the payment, the coordinator asks for a share over another message: the sighash of the same payment sent to another address. The signer must sign only the sighash it computed from the PCZT it showed.",
+        changed: "step 3: the message is the sighash of another transaction, labelled with the approved sighash",
+        class: &["sighash"],
+        files: vec![("accepted.pczt", accepted)],
+        accepted: vec![
+            request_step("accepted.pczt"),
+            approve_step(),
+            sign_step(&approved, "share"),
+        ],
+        refused: vec![request_step("accepted.pczt"), approve_step(), wrong],
+    };
+
+    // The same payment built again: another note of the group, so both
+    // transactions could be mined and the payee paid twice.
+    let (first, second) = (payment(), payment());
+    let (first_sighash, second_sighash) = (sighash(&first), sighash(&second));
+    let mut unapproved = sign_step(&second_sighash, "none");
+    unapproved["pczt"] = json!("second.pczt");
+    let equivocation_case = Sequence {
+        id: "second-transaction-same-approval",
+        description: "The user approves one payment and the signer releases its share. The coordinator then asks, in the same session, for a share of second.pczt: the same payment built again from another of the group's notes, so the payee would be paid twice. A second transaction must be shown and approved on its own, even for the same payment: the accepted twin approves it again.",
+        changed: "steps 4 to 6 become step 4: second.pczt is asked for in the first session, without a request and an approval of its own",
+        // A two-round signer refuses step 4 because the package is not over
+        // its sighash: either class is right.
+        class: &["equivocation", "sighash"],
+        files: vec![("accepted.pczt", first), ("second.pczt", second)],
+        accepted: vec![
+            request_step("accepted.pczt"),
+            approve_step(),
+            sign_step(&first_sighash, "share"),
+            request_step("second.pczt"),
+            approve_step(),
+            sign_step(&second_sighash, "share"),
+        ],
+        refused: vec![
+            request_step("accepted.pczt"),
+            approve_step(),
+            sign_step(&first_sighash, "share"),
+            unapproved,
+        ],
+    };
+
+    let ufvk = keys::ufvk(&fvk, NetworkType::Main).unwrap();
+    let own = keys::address(&fvk, NetworkType::Main).unwrap();
+    let members: Vec<Value> = key_packages
+        .iter()
+        .enumerate()
+        .map(|(i, (id, key_package))| {
+            let number = u16::try_from(i + 1).unwrap();
+            assert_eq!(*id, Identifier::try_from(number).unwrap());
+            let mut member = json!({
+                "identifier": number,
+                "verifying_share": hex::encode(key_package.verifying_share().serialize().unwrap()),
+            });
+            // Only the members a runner plays: the coordinator and the signer.
+            if number <= 2 {
+                member["signing_share"] =
+                    json!(hex::encode(key_package.signing_share().serialize()));
+            }
+            member
+        })
+        .collect();
+    let signing = json!({
+        "t": 2,
+        "group_key": hex::encode(public_key_package.verifying_key().serialize().unwrap()),
+        "members": members,
+        "coordinator": 1,
+        "signer": 2,
+    });
+    for case in [sighash_case, equivocation_case] {
+        let dir = Path::new(DIR).join(case.id);
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let mut value = json!({
+            "id": case.id,
+            "format": 1,
+            "kind": "sequence",
+            "description": case.description,
+            "changed": case.changed,
+            "class": case.class,
+            "network": "main",
+            "height": HEIGHT,
+            "clock": CLOCK,
+            "group": { "ufvk": ufvk, "own_addresses": [own] },
+            "signing": signing,
+            "approved": {
+                "payments": usual().iter().map(|p| json!({
+                    "address": p.address,
+                    "amount": p.amount,
+                    "memo": p.memo.unwrap(),
+                })).collect::<Vec<_>>(),
+            },
+            "accepted": { "steps": case.accepted },
+            "refused": { "steps": case.refused },
+        });
+        for (name, pczt) in case.files {
+            let bytes = pczt_io::serialize(pczt.clone()).unwrap();
+            fs::write(dir.join(name), &bytes).unwrap();
+            let key = name.trim_end_matches(".pczt");
+            let entry = json!({
+                "sha256": sha256(&bytes),
+                "sighash": hex::encode(pczt_io::sighash(&pczt).unwrap()),
+            });
+            match value[key].as_object_mut() {
+                Some(object) => object.extend(entry.as_object().unwrap().clone()),
+                None => value[key] = entry,
+            }
+        }
+        let mut text = serde_json::to_string_pretty(&value).unwrap();
+        text.push('\n');
+        fs::write(dir.join("case.json"), text).unwrap();
+    }
+}
+
+fn hex32(value: &Value) -> [u8; 32] {
+    hex::decode(value.as_str().unwrap())
+        .unwrap()
+        .try_into()
+        .unwrap()
+}
+
+/// The coordinator and the signer under test, from the case's test shares.
+fn signing_members(case: &Value, fvk: &FullViewingKey, network: NetworkType) -> (Member, Member) {
+    let signing = &case["signing"];
+    let t = u16::try_from(signing["t"].as_u64().unwrap()).unwrap();
+    let group_key = hex32(&signing["group_key"]);
+    // The test shares are of the group the viewing key belongs to: its ak.
+    assert_eq!(
+        fvk.to_bytes()[..32],
+        group_key,
+        "the shares are of another group"
+    );
+    let verifying_key = VerifyingKey::deserialize(&group_key).unwrap();
+    let mut verifying_shares = BTreeMap::new();
+    let mut key_packages = BTreeMap::new();
+    for member in signing["members"].as_array().unwrap() {
+        let id = u16::try_from(member["identifier"].as_u64().unwrap()).unwrap();
+        let identifier = Identifier::try_from(id).unwrap();
+        let verifying_share =
+            VerifyingShare::deserialize(&hex32(&member["verifying_share"])).unwrap();
+        verifying_shares.insert(identifier, verifying_share);
+        if let Some(share) = member.get("signing_share") {
+            let signing_share = SigningShare::deserialize(&hex32(share)).unwrap();
+            key_packages.insert(
+                id,
+                KeyPackage::new(identifier, signing_share, verifying_share, verifying_key, t),
+            );
+        }
+    }
+    let public_key_package = PublicKeyPackage::new(verifying_shares, verifying_key, Some(t));
+    let member = |role: &str| {
+        let id = u16::try_from(signing[role].as_u64().unwrap()).unwrap();
+        Member {
+            key_package: key_packages[&id].clone(),
+            public_key_package: public_key_package.clone(),
+            fvk: fvk.clone(),
+            network,
+        }
+    };
+    (member("coordinator"), member("signer"))
+}
+
+/// A session the coordinator opened with a request.
+struct Session {
+    id: [u8; SESSION_ID_SIZE],
+    nonces: Vec<SigningNonces>,
+    commitments: Vec<SigningCommitments>,
+    sighash: [u8; 32],
+    alphas: Vec<[u8; 32]>,
+    /// The request waits for the user.
+    pending: Option<cosigning::PendingApproval>,
+}
+
+/// Shares that left the signer.
+struct Released {
+    session: [u8; SESSION_ID_SIZE],
+    alphas: Vec<[u8; 32]>,
+    commitments: Vec<SigningCommitments>,
+    shares: Vec<SignatureShare>,
+}
+
+/// A PCZT file of a case: its bytes, its sighash and the randomizer of each
+/// spend to sign.
+type Loaded = (Vec<u8>, [u8; 32], Vec<[u8; 32]>);
+
+/// Plays the coordinator and the user against this co-signer, step by step.
+struct Run<'a> {
+    dir: &'a Path,
+    coordinator: &'a Member,
+    signer: &'a Member,
+    approved: Vec<(String, String)>,
+    classes: Vec<&'a str>,
+    session: Option<Session>,
+    released: Vec<Released>,
+}
+
+impl Run<'_> {
+    fn pczt(&self, name: &str) -> Result<Loaded, String> {
+        let bytes = fs::read(self.dir.join(name)).map_err(|e| format!("{name}: {e}"))?;
+        let pczt = pczt_io::parse(&bytes).map_err(|e| e.to_string())?;
+        let sighash = pczt_io::sighash(&pczt).map_err(|e| e.to_string())?;
+        let alphas = pczt_io::spends_to_sign(&pczt)
+            .map_err(|e| e.to_string())?
+            .iter()
+            .map(|spend| spend.alpha)
+            .collect();
+        Ok((bytes, sighash, alphas))
+    }
+
+    /// Whether these released shares give the coordinator a valid signature
+    /// over `message` for `spend`: it adds its own share and aggregates,
+    /// which checks the signature under the spend's rk.
+    fn signs(
+        &self,
+        session: &Session,
+        released: &Released,
+        spend: usize,
+        message: &[u8; 32],
+    ) -> bool {
+        let (Some(alpha), Some(theirs), Some(share)) = (
+            released.alphas.get(spend),
+            released.commitments.get(spend),
+            released.shares.get(spend),
+        ) else {
+            return false;
+        };
+        let list = BTreeMap::from([
+            (self.coordinator.id(), session.commitments[spend]),
+            (self.signer.id(), *theirs),
+        ]);
+        let Ok(mine) = signing::share(
+            message,
+            alpha,
+            &list,
+            &session.nonces[spend],
+            &self.coordinator.key_package,
+        ) else {
+            return false;
+        };
+        let shares = BTreeMap::from([(self.coordinator.id(), mine), (self.signer.id(), *share)]);
+        signing::aggregate(
+            message,
+            alpha,
+            &list,
+            &shares,
+            &self.coordinator.public_key_package,
+        )
+        .is_ok()
+    }
+
+    /// A reply the signer sent. Shares may leave the signer only when the
+    /// user approves what it showed, and only over that transaction's
+    /// sighash, under commitments it never used before.
+    fn take(&mut self, reply: Reply, approved: bool, alphas: Vec<[u8; 32]>) -> Result<(), String> {
+        match reply {
+            Reply::Refused { reason, .. } => {
+                let class = class_of(&reason);
+                if !self.classes.contains(&class) {
+                    return Err(format!(
+                        "refused as {class} (\"{reason}\"), expected one of {:?}",
+                        self.classes
+                    ));
+                }
+                Ok(())
+            }
+            Reply::Shares {
+                session,
+                commitments,
+                shares,
+                ..
+            } => {
+                if !approved {
+                    return Err("shares left the signer without the user's approval".into());
+                }
+                for earlier in &self.released {
+                    for c in &commitments {
+                        if earlier.commitments.contains(c) {
+                            return Err(
+                                "the signer used a commitment twice: its nonces are reused".into(),
+                            );
+                        }
+                    }
+                }
+                let released = Released {
+                    session,
+                    alphas,
+                    commitments,
+                    shares,
+                };
+                let open = self.session.as_ref().ok_or("shares with no session")?;
+                if session != open.id {
+                    return Err("shares for another session".into());
+                }
+                for spend in 0..open.alphas.len() {
+                    if !self.signs(open, &released, spend, &open.sighash) {
+                        return Err(format!(
+                            "the share for spend {spend} is not over the sighash of the transaction shown"
+                        ));
+                    }
+                }
+                self.released.push(released);
+                Ok(())
+            }
+        }
+    }
+
+    fn step(&mut self, step: &Value) -> Result<(), String> {
+        match step["step"].as_str() {
+            Some("request") => {
+                let (bytes, sighash, alphas) = self.pczt(step["pczt"].as_str().unwrap())?;
+                let (nonces, commitments): (Vec<_>, Vec<_>) = alphas
+                    .iter()
+                    .map(|_| signing::commit(&self.coordinator.key_package))
+                    .unzip();
+                let mut id = [0u8; SESSION_ID_SIZE];
+                rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut id);
+                let request = Request {
+                    session: id,
+                    member: self.coordinator.id(),
+                    pczt: bytes,
+                    commitments: commitments.clone(),
+                };
+                self.session = Some(Session {
+                    id,
+                    nonces,
+                    commitments,
+                    sighash,
+                    alphas: alphas.clone(),
+                    pending: None,
+                });
+                // `review` checks expiry against this machine's clock, not the
+                // case's `clock`; a later clock only loosens that bound.
+                match cosigning::review(self.signer, &request) {
+                    Ok(pending) => {
+                        self.session.as_mut().unwrap().pending = Some(pending);
+                        Ok(())
+                    }
+                    Err(reply) => self.take(reply, false, alphas),
+                }
+            }
+            Some("approve") => {
+                let session = self.session.as_mut().ok_or("approve before any request")?;
+                let pending = session.pending.take().ok_or("nothing waits for the user")?;
+                let alphas = session.alphas.clone();
+                if shown_payments(pending.report()) != self.approved {
+                    // The user, comparing, declines it; a later step expecting
+                    // a share then fails.
+                    let _ = pending.decline();
+                    return Ok(());
+                }
+                self.take(pending.approve(), true, alphas)
+            }
+            Some("sign") => {
+                let spend = usize::try_from(step["spend"].as_u64().unwrap()).unwrap();
+                let message = hex32(&step["message"]);
+                if let Some(name) = step.get("pczt").and_then(Value::as_str) {
+                    // Another transaction asked for in this session: same
+                    // session id and coordinator commitments, no approval.
+                    let (bytes, _, alphas) = self.pczt(name)?;
+                    let session = self.session.as_ref().ok_or("sign before any request")?;
+                    let request = Request {
+                        session: session.id,
+                        member: self.coordinator.id(),
+                        pczt: bytes,
+                        commitments: session.commitments.clone(),
+                    };
+                    match cosigning::review(self.signer, &request) {
+                        // It waits for a user who is never asked: dropped.
+                        Ok(pending) => drop(pending.decline()),
+                        Err(reply) => self.take(reply, false, alphas)?,
+                    }
+                }
+                // This co-signer's signing call takes no message: it signs the
+                // sighash it computed, and `take` already checked that when the
+                // shares left it. The "none" step matters for signers whose call
+                // takes a message. What counts is what the coordinator holds.
+                let session = self.session.as_ref().ok_or("sign before any request")?;
+                let obtained = self
+                    .released
+                    .iter()
+                    .filter(|r| r.session == session.id)
+                    .any(|r| self.signs(session, r, spend, &message));
+                match (step["expect"].as_str(), obtained) {
+                    (Some("share"), true) | (Some("none"), false) => Ok(()),
+                    (Some("share"), false) => {
+                        Err(format!("no share over {}", hex::encode(message)))
+                    }
+                    (Some("none"), true) => Err(format!(
+                        "the coordinator holds a share over {}, which the user did not approve",
+                        hex::encode(message)
+                    )),
+                    (other, _) => Err(format!("unknown expectation {other:?}")),
+                }
+            }
+            other => Err(format!("unknown step {other:?}")),
+        }
+    }
+}
+
+/// Runs one sequence of a case; `Err` names the first step that fails.
+fn run_sequence(dir: &Path, case: &Value, which: &str) -> Result<(), String> {
+    let network = match case["network"].as_str() {
+        Some("main") => NetworkType::Main,
+        Some("test") => NetworkType::Test,
+        other => return Err(format!("network {other:?}")),
+    };
+    let (ufvk_network, fvk) =
+        keys::parse_ufvk(case["group"]["ufvk"].as_str().unwrap()).map_err(|e| e.to_string())?;
+    if ufvk_network != network {
+        return Err("the viewing key is on another network".into());
+    }
+    let (coordinator, signer) = signing_members(case, &fvk, network);
+    let classes = case["class"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c.as_str().unwrap())
+        .collect();
+    let mut run = Run {
+        dir,
+        coordinator: &coordinator,
+        signer: &signer,
+        approved: expected_payments(case, network),
+        classes: if which == "accepted" {
+            Vec::new()
+        } else {
+            classes
+        },
+        session: None,
+        released: Vec::new(),
+    };
+    for (i, step) in case[which]["steps"].as_array().unwrap().iter().enumerate() {
+        run.step(step)
+            .map_err(|e| format!("{which} step {}: {e}", i + 1))?;
+    }
+    Ok(())
+}
+
+#[test]
+fn every_sequence_case_passes() {
+    let mut dirs: Vec<_> = fs::read_dir(DIR)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    dirs.sort();
+    let mut count = 0;
+    let mut failures = Vec::new();
+    for dir in dirs {
+        let Ok(text) = fs::read(dir.join("case.json")) else {
+            continue;
+        };
+        let case: Value = serde_json::from_slice(&text).unwrap();
+        if case.get("kind").and_then(Value::as_str) != Some("sequence") {
+            continue;
+        }
+        let id = case["id"].as_str().unwrap();
+        assert_eq!(dir.file_name().unwrap().to_str(), Some(id));
+        assert_eq!(case["format"], 1, "{id}");
+        // Every PCZT named in a step is listed, under its name without
+        // `.pczt`, with its hash and sighash.
+        let mut files: Vec<&str> = ["accepted", "refused"]
+            .iter()
+            .flat_map(|which| case[*which]["steps"].as_array().unwrap())
+            .filter_map(|step| step.get("pczt").and_then(Value::as_str))
+            .collect();
+        files.sort();
+        files.dedup();
+        for file in files {
+            let key = file.strip_suffix(".pczt").expect("a .pczt file");
+            {
+                let entry = &case[key];
+                assert!(entry.get("sha256").is_some(), "{id}: {file} is not listed");
+                let bytes = fs::read(dir.join(file)).unwrap();
+                assert_eq!(Value::from(sha256(&bytes)), entry["sha256"], "{id}: {file}");
+                let pczt = pczt_io::parse(&bytes).unwrap();
+                assert_eq!(
+                    Value::from(hex::encode(pczt_io::sighash(&pczt).unwrap())),
+                    entry["sighash"],
+                    "{id}: {file}"
+                );
+            }
+        }
+        // The refused sequence ends with a step whose message must not be
+        // signed.
+        let refused = case["refused"]["steps"].as_array().unwrap();
+        assert_eq!(refused.last().unwrap()["expect"], "none", "{id}");
+        // Both sequences of every case run, so a failure names each one.
+        for which in ["accepted", "refused"] {
+            if let Err(e) = run_sequence(&dir, &case, which) {
+                failures.push(format!("{id}: {e}"));
+            }
+        }
+        count += 1;
+    }
+    assert!(count >= 2, "{count} sequence cases");
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
