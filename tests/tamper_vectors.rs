@@ -12,6 +12,8 @@
 //!
 //!     cargo test --test tamper_vectors write_cases -- --ignored
 //!
+//! With `TAMPER_CASE=<id>` it writes that case only.
+//!
 //! PCZTs are randomized, so writing them again changes every file: do it only
 //! when a case changes. A new case goes to the maintainers listed in
 //! frost-zec#7 first, through private vulnerability reporting.
@@ -278,6 +280,20 @@ fn cases() -> Vec<Case> {
             .about("A coordinator holding a signature with a far expiry could broadcast it much later, after the user approved the same payment again."),
     );
 
+    cases.push(
+        Case::new("change-to-a-stranger", &["change", "payment"], honest())
+            .refused(
+                {
+                    let mut tx = honest_tx();
+                    tx.outputs[1].to = stranger().address_at(7u32, Scope::External);
+                    tx.outputs[1].ovk = Ovk::Internal;
+                    built(tx)
+                },
+                "the change output paid to a stranger's receiver, encrypted with the group's internal outgoing viewing key as change is",
+            )
+            .about("The change keeps its value and is encrypted the way change is, but its receiver is not one of the group's own addresses. A signer that takes the second output to be change without checking its receiver would let the coordinator keep it."),
+    );
+
     let paid_receiver = stranger().address_at(0u32, Scope::External);
     let invoice = invoice_address(&paid_receiver, NetworkType::Main);
     let accepted = named(honest(), &invoice);
@@ -377,7 +393,12 @@ fn sha256(bytes: &[u8]) -> String {
 fn write_cases() {
     let ufvk = keys::ufvk(&group(), NetworkType::Main).unwrap();
     let own = keys::address(&group(), NetworkType::Main).unwrap();
+    // TAMPER_CASE=<id> writes that case only, so the others keep their bytes.
+    let only = std::env::var("TAMPER_CASE").ok();
     for case in cases() {
+        if only.as_deref().is_some_and(|id| id != case.id) {
+            continue;
+        }
         let dir = Path::new(DIR).join(case.id);
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
@@ -494,7 +515,7 @@ fn every_case_passes() {
         })
         .collect();
     ids.sort();
-    assert!(ids.len() >= 17, "{} cases", ids.len());
+    assert!(ids.len() >= 18, "{} cases", ids.len());
     for dir in ids {
         let case: Value =
             serde_json::from_slice(&fs::read(dir.join("case.json")).unwrap()).unwrap();
