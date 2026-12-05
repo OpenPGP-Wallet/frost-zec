@@ -267,3 +267,111 @@ fn a_refusal_reason_cannot_rewrite_the_coordinators_screen() {
     assert!(!reason.contains('\u{202E}') && !reason.contains('\n'));
     assert!(reason.len() < 1100);
 }
+
+/// A lost coordinator that kept its own member in a version 2 backup file,
+/// which its wallet's seed opens (the draft of `backup2` and `backup_file`):
+/// the new coordinator pairs with the co-signer, opens the file with the seed,
+/// restores member 1 against the co-signer's description of the old group,
+/// and the two sign the sweep of the old account.
+#[cfg(feature = "backup-file")]
+#[test]
+fn a_lost_coordinator_recovers_from_its_own_version_2_backup_file() {
+    use frost_zec::backup_file::{self, BackupKey};
+    use frost_zec::backup2::{Envelope, Payload};
+    use frost_zec::recovery::{self, GroupInfo};
+
+    let old = pair_and_generate_keys(NetworkType::Main);
+    let seed = [7u8; 32];
+    let file = {
+        let lost = &old.coordinator.1;
+        let envelope = Envelope::of_member(
+            &lost.member.key_package,
+            &lost.member.public_key_package,
+            &lost.sk,
+            NetworkType::Main,
+            3_600_000,
+        )
+        .unwrap();
+        let key = BackupKey::from_seed(&seed, NetworkType::Main).unwrap();
+        backup_file::encrypt(&envelope, &[&key]).unwrap()
+    };
+
+    // A new pairing and a new account, and the old group as the co-signer
+    // describes it under that pairing.
+    let new = pair_and_generate_keys(NetworkType::Main);
+    let (pairing_c, _) = &new.coordinator;
+    let (pairing_s, _) = &new.cosigner;
+    let old_cosigner = &old.cosigner.1;
+    let mut rng = UnwrapErr(SysRng);
+    let scanned = qr(&[Message::seal(
+        pairing_s,
+        kind::GROUP_INFO,
+        b"dkg",
+        &GroupInfo::new(&old_cosigner.member, &old_cosigner.ufvk)
+            .to_bytes()
+            .unwrap(),
+        &mut rng,
+    )
+    .unwrap()]);
+    let (_, info) = scanned[0].open(pairing_c, kind::GROUP_INFO).unwrap();
+    let info = GroupInfo::from_bytes(&info).unwrap();
+
+    // The seed opens the file; another seed, or the same on Testnet, does not.
+    for (other_seed, network) in [([8u8; 32], NetworkType::Main), (seed, NetworkType::Test)] {
+        let key = BackupKey::from_seed(&other_seed, network).unwrap();
+        assert!(backup_file::decrypt(&file, &key).is_err());
+    }
+    let key = BackupKey::from_seed(&seed, NetworkType::Main).unwrap();
+    let envelope = backup_file::decrypt(&file, &key).unwrap();
+    let Payload::V2(backup) = envelope.payload else {
+        panic!("a version 2 payload")
+    };
+    assert_eq!(backup.birthday, 3_600_000);
+    let restored = recovery::restore_member_v2(backup, &envelope.items, &info).unwrap();
+    assert_eq!(restored.address, old.coordinator.1.address);
+    // The new group's co-signer describing its new account instead is refused.
+    let lying = GroupInfo::new(&new.cosigner.1.member, &new.cosigner.1.ufvk);
+    let Payload::V2(again) = backup_file::decrypt(&file, &key).unwrap().payload else {
+        panic!("a version 2 payload")
+    };
+    assert!(recovery::restore_member_v2(again, &[], &lying).is_err());
+
+    // The sweep: a spend of the old account, requested by the restored member
+    // 1 and co-signed by the old group's member 2, through the new pairing.
+    let fvk = &restored.member.fvk;
+    let pczt = pczt_io::serialize(build(fvk, honest(fvk, text_memo("FROST recovery")))).unwrap();
+    let (coordinating, request, _) =
+        CoordinatorSession::request(&restored.member, &pczt, &mut rng).unwrap();
+    let scanned = qr(&[Message::seal(
+        pairing_c,
+        kind::SIGN_REQUEST,
+        &request.session,
+        &request.to_bytes().unwrap(),
+        &mut rng,
+    )
+    .unwrap()]);
+    let (_, bytes) = scanned[0].open(pairing_s, kind::SIGN_REQUEST).unwrap();
+    let request = Request::from_bytes(&bytes).unwrap();
+    // The new account's member cannot answer for the old one.
+    assert!(cosigning::review(&new.cosigner.1.member, &request).is_err());
+    let reply = cosigning::review(&old_cosigner.member, &request)
+        .ok()
+        .expect("an honest request")
+        .approve();
+    let scanned = qr(&[Message::seal(
+        pairing_s,
+        kind::SIGN_REPLY,
+        &reply.session(),
+        &reply.to_bytes().unwrap(),
+        &mut rng,
+    )
+    .unwrap()]);
+    let (_, bytes) = scanned[0].open(pairing_c, kind::SIGN_REPLY).unwrap();
+    let signed = coordinating
+        .finish(&Reply::from_bytes(&bytes).unwrap())
+        .unwrap();
+    assert!(
+        pczt_io::spends_to_sign(&signed).is_err(),
+        "every spend is signed"
+    );
+}

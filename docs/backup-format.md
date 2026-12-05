@@ -150,6 +150,11 @@ all-zero backup mnemonic. On groups made by this crate's DKG, the group commitme
 members' verifying shares is checked against every member's signing share, and on a dealer's group
 it equals the commitment the dealer publishes.
 
+In a recovery ([docs/spec.md](spec.md) § 7.2), a new coordinator can restore the lost
+coordinator's own member from such a file, in place of member 3: `recovery::restore_member_v2`
+checks it against the co-signer's description of the old group, and the old account is swept as
+after any loss.
+
 Not implemented: the payload kept in two parts ("Keeping the secret fields apart" in the draft),
 passphrase encryption (an open issue of the draft), and the items registered to other wallets, which
 are read and skipped.

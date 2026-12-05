@@ -578,6 +578,33 @@ impl Envelope {
         }
     }
 
+    /// The envelope a wallet writes for one member of a ZIP 2005 group: the
+    /// version 2 payload, and the group commitment computed from the group's
+    /// public key package, so that a restore can check the signing share.
+    pub fn of_member(
+        key_package: &KeyPackage,
+        public_key_package: &PublicKeyPackage,
+        sk: &[u8; 32],
+        network: NetworkType,
+        birthday: u32,
+    ) -> Result<Envelope, Box<dyn Error>> {
+        let n = u16::try_from(public_key_package.verifying_shares().len())?;
+        let backup = BackupV2::new(key_package, n, sk, network, birthday)?;
+        let shares: Vec<(Identifier, VerifyingShare)> = public_key_package
+            .verifying_shares()
+            .iter()
+            .map(|(id, share)| (*id, *share))
+            .collect();
+        let commitment = group_commitment(&backup.ak(), backup.t, &shares)?;
+        Ok(Envelope {
+            payload: Payload::V2(backup),
+            items: vec![Item {
+                typecode: ITEM_GROUP_COMMITMENT,
+                value: commitment,
+            }],
+        })
+    }
+
     /// The value of the item with this typecode, if the envelope carries it.
     pub fn item(&self, typecode: u32) -> Option<&[u8]> {
         self.items

@@ -830,23 +830,13 @@ fn backup_file_write(args: &[String]) -> Result<(), Box<dyn Error>> {
     }
     let seat = Seat::load(args, 1)?;
     let sk = seat_sk(args)?;
-    let n = u16::try_from(seat.public_key_package.verifying_shares().len())?;
-    let birthday = number(args, "--birthday")?.unwrap_or(0);
-    let backup = backup2::BackupV2::new(&seat.key_package, n, &sk, seat.network, birthday)?;
-    let shares: Vec<_> = seat
-        .public_key_package
-        .verifying_shares()
-        .iter()
-        .map(|(id, share)| (*id, *share))
-        .collect();
-    let commitment = backup2::group_commitment(&backup.ak(), backup.t, &shares)?;
-    let envelope = backup2::Envelope {
-        payload: backup2::Payload::V2(backup),
-        items: vec![backup2::Item {
-            typecode: backup2::ITEM_GROUP_COMMITMENT,
-            value: commitment,
-        }],
-    };
+    let envelope = backup2::Envelope::of_member(
+        &seat.key_package,
+        &seat.public_key_package,
+        &sk,
+        seat.network,
+        number(args, "--birthday")?.unwrap_or(0),
+    )?;
     // Generated, never taken from a passphrase or chosen by the user.
     let (mnemonic, new) = match option(args, "--mnemonic-file") {
         Some(_) => (read_mnemonic(args)?, false),
