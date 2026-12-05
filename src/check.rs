@@ -61,17 +61,18 @@ const GRACE_ACTIONS: usize = 2;
 /// this computer's clock, the co-signer bounds the current height from above.
 ///
 /// The target spacing is 25 seconds since NU7 (ZIP 218). Mainnet keeps to it
-/// (25.0 s on average from 2026-11-10 to 2026-11-25), so 20 s leaves room. Testnet
-/// runs faster (about 18 s on 2026-11-12), so it is counted at 10 s.
+/// (25.0 s on average from 2026-11-25 to 2026-12-05), so 20 s leaves room. Testnet
+/// has run faster (about 18 s on 2026-11-12; 23.2 s on average from then to
+/// 2026-12-05), so it is counted at 10 s.
 ///
 /// The bound loosens as a checkpoint ages: every day adds the blocks of a fifth
-/// of a day on Mainnet, and nearly half a day on testnet, to how far an expiry
+/// of a day on Mainnet, and about half a day on testnet, to how far an expiry
 /// may lie. Refresh both at each release (CONTRIBUTING.md).
 const CHECKPOINTS: [(NetworkType, u32, u64, u64); 2] = [
-    // 2026-11-25 06:40:57 UTC
-    (NetworkType::Main, 3_609_500, 1_795_588_857, 20),
-    // 2026-11-12 16:49:09 UTC
-    (NetworkType::Test, 4_612_900, 1_794_502_149, 10),
+    // 2026-12-05 00:24:01 UTC
+    (NetworkType::Main, 3_643_100, 1_796_430_241, 20),
+    // 2026-12-05 00:00:04 UTC
+    (NetworkType::Test, 4_696_000, 1_796_428_804, 10),
 ];
 
 /// The target spacing since NU7, to say roughly when the expiry falls. Shown on
