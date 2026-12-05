@@ -1,7 +1,8 @@
 //! FROST for shielded ZEC in the Ironwood pool: distributed key generation,
 //! group keys derived as ZIP 2005 specifies for FROST, re-randomized signing
 //! of PCZTs (ZIP 312), the checks a co-signer runs before it signs, and member
-//! backup strings.
+//! backup strings. `backup2` and `backup_file` follow the draft's version 2,
+//! which is not final.
 //!
 //! This crate has no dependency on any wallet. The `frost-zec` command-line
 //! tool in the same package is built on it.
@@ -41,6 +42,9 @@
 #![warn(missing_docs)]
 
 pub mod backup;
+pub mod backup2;
+#[cfg(feature = "backup-file")]
+pub mod backup_file;
 #[cfg(feature = "camera")]
 pub mod camera;
 pub mod channel;

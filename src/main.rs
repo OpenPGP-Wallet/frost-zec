@@ -23,10 +23,18 @@
 //!               [--dir exchange] [--out vault] [--force]
 //!                                             create a vault with members running other
 //!                                             software, in Zafe's key profile (docs/interop.md)
-//!   backup export [--as 1 | --vault DIR]      one member's backup string (docs/backup-format.md)
-//!   backup restore --in FILE --ufvk KEY [--save]
+//!   backup export [--as 1 | --vault DIR] [--v2 [--birthday N]]
+//!                                             one member's backup string (docs/backup-format.md);
+//!                                             --v2 writes the draft's version 2
+//!   backup restore --in FILE [--ufvk KEY] [--mnemonic-file FILE] [--network main|test] [--save]
 //!                                             rebuild a member from its string and the group's
-//!                                             viewing key; --save writes it back into data/
+//!                                             viewing key; --save writes it back into data/.
+//!                                             A version 2 string, envelope or backup file
+//!                                             restores without the viewing key
+//!   backup file --out FILE [--as 1 | --vault DIR] [--birthday N] [--mnemonic-file FILE] [--text]
+//!                                             version 2 (draft): this member's backup file, an
+//!                                             age file opened by a backup mnemonic of 13 words,
+//!                                             new unless --mnemonic-file gives one
 //!   backup protect --in FILE --ufvk KEY --out FILE [--birthday N] [--label TEXT] [--text]
 //!                                             profile 1: encrypt a backup string under a new
 //!                                             12-word passphrase (docs/backup-profiles.md)
@@ -46,7 +54,10 @@ mod qrcli;
 mod qrview;
 mod store;
 
-use frost_zec::{backup, check, dkg, interop, keys, pczt_io, policy, profiles, session, signing};
+use frost_zec::{
+    backup, backup_file, backup2, check, dkg, interop, keys, pczt_io, policy, profiles, session,
+    signing,
+};
 
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -94,6 +105,9 @@ fn run(args: Vec<String>) -> Result<(), Box<dyn Error>> {
         Some("backup") if args.get(1).map(String::as_str) == Some("restore") => {
             backup_restore(&args[2..])
         }
+        Some("backup") if args.get(1).map(String::as_str) == Some("file") => {
+            backup_file_write(&args[2..])
+        }
         Some("backup") if args.get(1).map(String::as_str) == Some("protect") => {
             backup_protect(&args[2..])
         }
@@ -109,7 +123,7 @@ fn run(args: Vec<String>) -> Result<(), Box<dyn Error>> {
         Some("qr") => qrcli::run(&args[1..]),
         _ => {
             eprintln!(
-                "usage: frost-zec <selftest | keygen | info | inspect | sign | coordinate | cosign | interop dkg | backup export | backup restore | backup protect | backup open | backup words | backup from-words | qr> [options]\nsee the comment at the top of src/main.rs for the options"
+                "usage: frost-zec <selftest | keygen | info | inspect | sign | coordinate | cosign | interop dkg | backup export | backup restore | backup file | backup protect | backup open | backup words | backup from-words | qr> [options]\nsee the comment at the top of src/main.rs for the options"
             );
             Ok(())
         }
@@ -662,12 +676,19 @@ fn interop_dkg(args: &[String]) -> Result<(), Box<dyn Error>> {
 /// needs. The string is as secret as the share: it holds the share and sk.
 fn backup_export(args: &[String]) -> Result<(), Box<dyn Error>> {
     let seat = Seat::load(args, 1)?;
-    let sk = match option(args, "--vault") {
-        Some(dir) => interop::Vault::load(Path::new(dir))?.sk,
-        None => store::load_group()?.sk,
-    };
-    let sk: [u8; 32] = hex::decode(sk)?.try_into().map_err(|_| "bad sk")?;
+    let sk = seat_sk(args)?;
     let n = u16::try_from(seat.public_key_package.verifying_shares().len())?;
+    if flag(args, "--v2") {
+        let birthday = number(args, "--birthday")?.unwrap_or(0);
+        let text =
+            backup2::BackupV2::new(&seat.key_package, n, &sk, seat.network, birthday)?.encode()?;
+        println!(
+            "[{}] version 2 backup string (secret, keep it offline):\n{}",
+            seat.name, *text
+        );
+        println!("{V2_DRAFT_NOTICE}");
+        return Ok(());
+    }
     let text = backup::Backup::new(&seat.key_package, n, &sk)?.encode()?;
     println!(
         "[{}] backup string (secret, keep it offline):\n{text}",
@@ -683,12 +704,207 @@ fn backup_export(args: &[String]) -> Result<(), Box<dyn Error>> {
 /// Rebuilds a member from its string and the group's viewing key, and says
 /// which derivation the group follows. With --save, puts the member back into
 /// the group in data/, after checking it is the same group.
+///
+/// A version 2 backup restores on its own, in any of its forms: a string, an
+/// envelope, or a backup file with the mnemonic that opens it.
 fn backup_restore(args: &[String]) -> Result<(), Box<dyn Error>> {
-    let path =
-        option(args, "--in").ok_or("missing --in FILE (the file holding the backup string)")?;
+    let path = option(args, "--in")
+        .ok_or("missing --in FILE (a backup string, or a version 2 envelope or backup file)")?;
+    let input = zeroize::Zeroizing::new(fs::read(path)?);
+    // Strings and texts are read without the spaces and line breaks around
+    // them; an envelope or a backup file in bytes is read as it is.
+    let text = std::str::from_utf8(&input).ok().map(str::trim);
+    let form = backup2::form(&input).or_else(|| text.and_then(|t| backup2::form(t.as_bytes())));
+    let not_text = "this backup is not text";
+    let envelope = match form {
+        Some(backup2::Form::String) => {
+            let text = text.ok_or(not_text)?;
+            match backup2::string_payload(text) {
+                Ok(payload) if payload.first() == Some(&2) => backup2::Envelope::new(
+                    backup2::Payload::V2(backup2::BackupV2::from_payload(&payload)?),
+                ),
+                // Version 1, and every string that is not a backup.
+                _ => return backup_restore_v1(text, args),
+            }
+        }
+        Some(backup2::Form::Envelope) => backup2::Envelope::from_bytes(&input)?,
+        Some(backup2::Form::EnvelopeText) => backup2::Envelope::from_text(text.ok_or(not_text)?)?,
+        Some(backup2::Form::BackupFile) => {
+            let key = backup_file::BackupKey::from_mnemonic(&read_mnemonic(args)?);
+            backup_file::decrypt(&input, &key)?
+        }
+        Some(backup2::Form::BackupFileText) => {
+            let file = backup_file::from_text(text.ok_or(not_text)?)?;
+            let key = backup_file::BackupKey::from_mnemonic(&read_mnemonic(args)?);
+            backup_file::decrypt(&file, &key)?
+        }
+        Some(backup2::Form::RemainingPart) => {
+            return Err(
+                "this is one part of a payload kept in two parts, which this tool does not read"
+                    .into(),
+            );
+        }
+        Some(backup2::Form::Payload) => {
+            backup2::Envelope::new(backup2::Payload::from_bytes(&input)?)
+        }
+        None => return backup_restore_v1(text.ok_or("not a member backup")?, args),
+    };
+    match envelope.payload {
+        backup2::Payload::V1(backup) => backup_restore_v1(&backup.encode()?, args),
+        backup2::Payload::V2(backup) => backup_restore_v2(backup, &envelope.items, args),
+    }
+}
+
+/// Version 2: the payload gives the viewing key, the network and the
+/// birthday, and the group commitment that may come with it checks the share.
+fn backup_restore_v2(
+    backup: backup2::BackupV2,
+    items: &[backup2::Item],
+    args: &[String],
+) -> Result<(), Box<dyn Error>> {
+    let save = flag(args, "--save");
+    // The network the restore expects: the one of the group in data/ when the
+    // member goes back into it, the one named with --network, or else the
+    // payload's own, which is then only shown.
+    let network = match (save, option(args, "--network")) {
+        (true, _) => interop::network_type(&store::load_group()?.network)?,
+        (false, Some(name)) => interop::network_type(name)?,
+        (false, None) => backup.network,
+    };
+    let restored = backup2::restore(backup, items, network, option(args, "--ufvk"))?;
+    let b = &restored.backup;
+    println!(
+        "member {}, threshold {} of {}, network {:?}",
+        b.id, b.t, b.n, b.network
+    );
+    match restored.warning() {
+        None => println!("derivation: ZIP 2005 (use_qsk), notes are quantum recoverable"),
+        Some(warning) => println!("WARNING: {warning}"),
+    }
+    println!("viewing key: {}", keys::ufvk(&restored.fvk, b.network)?);
+    match b.birthday {
+        0 => println!("birthday height: unknown"),
+        height => println!("birthday height: {height}"),
+    }
+    if restored.commitment_checked {
+        println!("signing share: matches the group commitment stored with it");
+    } else {
+        println!("signing share: this backup carries no group commitment to check it against");
+    }
+    for item in items {
+        if item.typecode != backup2::ITEM_GROUP_COMMITMENT {
+            println!(
+                "item {:#04x}: {} bytes, not read",
+                item.typecode,
+                item.value.len()
+            );
+        }
+    }
+    if save {
+        let group = store::load_group()?;
+        if group_fvk(&group)? != restored.fvk {
+            return Err("this backup belongs to another group than the one in data/".into());
+        }
+        backup2::check_member(&restored, &store::load_public()?)?;
+        let backup2::MemberId::Short(index) = b.id else {
+            return Err("the group in data/ numbers its members from 1".into());
+        };
+        store::save_participant(u16::from(index), &restored.key_package)?;
+        println!("saved as participant {index} in data/");
+    } else {
+        println!(
+            "not checked: that this viewing key is your group's. Compare it with one from a source you trust before you receive funds (--save checks the backup against the group in data/)"
+        );
+    }
+    Ok(())
+}
+
+/// Version 2 (draft): writes this member's backup file, an age file whose
+/// only recipients are post-quantum hybrid ones. A backup mnemonic opens it:
+/// a new one, shown once, unless --mnemonic-file gives the one that already
+/// opens the member's other backup files.
+fn backup_file_write(args: &[String]) -> Result<(), Box<dyn Error>> {
+    let out = option(args, "--out").ok_or("missing --out FILE")?;
+    if Path::new(out).exists() {
+        return Err(format!("{out} exists already: choose another --out").into());
+    }
+    let seat = Seat::load(args, 1)?;
+    let sk = seat_sk(args)?;
+    let n = u16::try_from(seat.public_key_package.verifying_shares().len())?;
+    let birthday = number(args, "--birthday")?.unwrap_or(0);
+    let backup = backup2::BackupV2::new(&seat.key_package, n, &sk, seat.network, birthday)?;
+    let shares: Vec<_> = seat
+        .public_key_package
+        .verifying_shares()
+        .iter()
+        .map(|(id, share)| (*id, *share))
+        .collect();
+    let commitment = backup2::group_commitment(&backup.ak(), backup.t, &shares)?;
+    let envelope = backup2::Envelope {
+        payload: backup2::Payload::V2(backup),
+        items: vec![backup2::Item {
+            typecode: backup2::ITEM_GROUP_COMMITMENT,
+            value: commitment,
+        }],
+    };
+    // Generated, never taken from a passphrase or chosen by the user.
+    let (mnemonic, new) = match option(args, "--mnemonic-file") {
+        Some(_) => (read_mnemonic(args)?, false),
+        None => (backup_file::BackupMnemonic::generate(), true),
+    };
+    let key = backup_file::BackupKey::from_mnemonic(&mnemonic);
+    let file = backup_file::encrypt(&envelope, &[&key])?;
+    if flag(args, "--text") {
+        fs::write(out, backup_file::to_text(&file))?;
+    } else {
+        fs::write(out, &file)?;
+    }
+    println!("[{}] backup file written to {out}", seat.name);
+    if new {
+        println!(
+            "backup mnemonic (write it down now; it is shown only once):\n\n  {}\n",
+            *mnemonic.to_words()
+        );
+        println!(
+            "These 13 words are not a wallet seed phrase. Keep them apart from the file: together they give the member."
+        );
+    }
+    println!("{V2_DRAFT_NOTICE}");
+    Ok(())
+}
+
+const V2_DRAFT_NOTICE: &str = "Version 2 of the backup format is a draft that can still change: do not make this your only backup.";
+
+/// The group's sk, from the vault or from data/.
+fn seat_sk(args: &[String]) -> Result<[u8; 32], Box<dyn Error>> {
+    let sk = match option(args, "--vault") {
+        Some(dir) => interop::Vault::load(Path::new(dir))?.sk,
+        None => store::load_group()?.sk,
+    };
+    Ok(hex::decode(sk)?.try_into().map_err(|_| "bad sk")?)
+}
+
+/// A backup mnemonic: from --mnemonic-file, or typed (it is shown as it is
+/// typed).
+fn read_mnemonic(args: &[String]) -> Result<backup_file::BackupMnemonic, Box<dyn Error>> {
+    let text = match option(args, "--mnemonic-file") {
+        Some(file) => zeroize::Zeroizing::new(fs::read_to_string(file)?),
+        None => {
+            print!("backup mnemonic, 13 words (shown as you type): ");
+            io::stdout().flush()?;
+            let mut line = zeroize::Zeroizing::new(String::new());
+            io::stdin().lock().read_line(&mut line)?;
+            line
+        }
+    };
+    backup_file::BackupMnemonic::from_words(&text)
+}
+
+/// Version 1: the string and the group's viewing key.
+fn backup_restore_v1(text: &str, args: &[String]) -> Result<(), Box<dyn Error>> {
     let ufvk = option(args, "--ufvk")
         .ok_or("missing --ufvk KEY (the group's unified full viewing key)")?;
-    let restored = backup::restore(&fs::read_to_string(path)?, ufvk)?;
+    let restored = backup::restore(text, ufvk)?;
     let b = &restored.backup;
     println!(
         "member {}, threshold {} of {}, network {:?}",
@@ -780,6 +996,17 @@ fn read_passphrase(args: &[String]) -> Result<zeroize::Zeroizing<String>, Box<dy
 fn backup_open(args: &[String]) -> Result<(), Box<dyn Error>> {
     let path = option(args, "--in").ok_or("missing --in FILE (the backup file)")?;
     let bytes = fs::read(path)?;
+    // An age file is a version 2 backup file: a backup mnemonic opens it.
+    let start = bytes
+        .iter()
+        .position(|b| !b.is_ascii_whitespace())
+        .unwrap_or(0);
+    if matches!(
+        backup2::form(&bytes[start..]),
+        Some(backup2::Form::BackupFile | backup2::Form::BackupFileText)
+    ) {
+        return backup_restore(args);
+    }
     let file = if bytes.starts_with(profiles::TEXT_PREFIX.as_bytes()) {
         profiles::from_text(std::str::from_utf8(&bytes)?)?
     } else {

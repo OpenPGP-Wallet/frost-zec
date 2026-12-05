@@ -101,6 +101,62 @@ Selected by the version byte, never the baseline:
   which the format still leaves open.
 - **Test vectors** for each later version (version 1: see below).
 
+The version 2 text answers the first three (next section).
+
+## Version 2 (draft)
+
+A version 2 of the format is under discussion in
+[zcash/zips#1413](https://github.com/zcash/zips/issues/1413). It is not final, and the pull request
+above holds version 1 only. frost-zec implements the text as it stood on 2026-12-05 so that the
+draft can be tried: [src/backup2.rs](../src/backup2.rs) and
+[src/backup_file.rs](../src/backup_file.rs). If the draft changes, what was written with this code
+may no longer be read by the final format: do not make it your only backup.
+
+What version 2 changes:
+
+- **The payload restores on its own.** It names the network, records where `nk` and `rivk` come
+  from (ZIP 2005, Zkool's older derivation, or a stored viewing key for a group that has no `sk`),
+  carries `ak` and a birthday height, and holds the identifier in a short form (1 to 255) or in full
+  (32 bytes). There are four layouts, of 107 to 170 bytes, so a string has 186 to 286 characters. The
+  restore applies the recorded derivation and no other. It no longer needs the UFVK; when it is given
+  one, that must be the key the payload gives.
+- **An envelope carries optional items after the payload.** It is `0x8A "ZFB"`, a container version,
+  a wrapper byte, the payload, then the items (typecode, length, value) in increasing order of
+  typecode. Its text is base64url and starts with `ilpGQgE`. frost-zec writes one item, the group
+  commitment: the `t - 1` points that, with `ak`, give every member's verifying share. With it the
+  restore checks the signing share at once, instead of at the first signing. A string never carries
+  items, so a restore from a string checks the share against nothing.
+- **A backup file is an age file** whose plaintext is an envelope, written for recipients of the
+  age type `mlkem768x25519` only (ML-KEM-768 with X25519). A copy of the file made today stays closed
+  to someone who can compute discrete logarithms later, which a file under X25519 alone would not.
+  There is no passphrase. The key that opens the file is an age identity, derived from a wallet seed
+  (a ZIP 325 private-use key, so a user who keeps a seed has nothing new to keep) or from a backup
+  mnemonic: 16 random bytes, shown as the word `zbackup` followed by 12 BIP 39 words. The command-line
+  tool uses a backup mnemonic; the seed derivation is in the library for wallets.
+
+```bash
+cargo run -- backup export --as 2 --v2 --birthday <height>    # a version 2 string
+cargo run -- backup file --as 2 --birthday <height> --out member-2-key.zbackup   # shows the 13 words once
+cargo run -- backup restore --in member-2-key.zbackup --save  # asks for the 13 words
+```
+
+The draft names a file opened by a backup mnemonic `<prefix>-key.zbackup`, and one opened by a
+wallet seed `<prefix>-seed-<8 characters of the seed's fingerprint>.zbackup`. The name is a hint for
+which key to try, never a condition: a renamed file opens the same.
+
+Checked against the draft's test vectors: the two version 2 payloads and their strings, the keys
+that one seed gives on Mainnet and on Testnet, the file name for that seed, and the key of the
+all-zero backup mnemonic. On groups made by this crate's DKG, the group commitment computed from the
+members' verifying shares is checked against every member's signing share, and on a dealer's group
+it equals the commitment the dealer publishes.
+
+Not implemented: the payload kept in two parts ("Keeping the secret fields apart" in the draft),
+passphrase encryption (an open issue of the draft), and the items registered to other wallets, which
+are read and skipped.
+
+Not checked yet: that the `age` tool opens these files, and that this code opens a file the tool
+wrote. Both directions were run against the Rust `age` crate (0.13.0) only.
+
 ## Implementations and test vectors
 
 Version 1 is implemented by Zkool (`rust/src/frost/backup.rs`, released in

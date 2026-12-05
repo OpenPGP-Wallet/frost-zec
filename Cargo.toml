@@ -42,6 +42,14 @@ zcash_address = "=0.14.0"
 zcash_primitives = { version = "=0.31.0", default-features = false }
 zcash_protocol = "=0.11.0"
 zeroize = "1"
+# The key of a backup file derived from a wallet seed (ZIP 325). Already in the
+# tree through the Zcash libraries.
+zip32 = "0.3"
+# Backup files are age files for post-quantum hybrid recipients
+# (mlkem768x25519, in the age crate since 0.13.0). A wallet that does not
+# write them can leave the "backup-file" feature out; the command-line tool
+# turns it on.
+age = { version = "0.13", default-features = false, optional = true }
 # Only the command-line tool uses these: showing animated QR codes in the
 # terminal and passing messages through the clipboard ("cli"), and reading QR
 # codes from a webcam ("camera"). A wallet using the library can turn them off
@@ -54,8 +62,9 @@ qrcode = { version = "0.14", optional = true, default-features = false }
 rqrr = { version = "0.10.1", optional = true }
 
 [features]
-default = ["cli"]
-cli = ["dep:qrcode", "dep:crossterm", "dep:arboard"]
+default = ["cli", "backup-file"]
+backup-file = ["dep:age"]
+cli = ["dep:qrcode", "dep:crossterm", "dep:arboard", "backup-file"]
 camera = ["dep:nokhwa", "dep:rqrr", "dep:image"]
 
 [[bin]]
