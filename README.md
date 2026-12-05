@@ -187,6 +187,18 @@ cargo run -- backup words --in member-3.txt          # 51 words to write down
 cargo run -- backup from-words --in words.txt --ufvk <viewing key> --out member-3.txt
 ```
 
+Version 2 of the format, still under discussion
+([zcash/zips#1413](https://github.com/zcash/zips/issues/1413)), is implemented so that the draft can
+be tried ([docs/backup-format.md](docs/backup-format.md#version-2-draft)): a string that restores
+without the viewing key, and a backup file that is an age file for post-quantum hybrid recipients
+(ML-KEM-768 with X25519), opened by 13 words that the tool generates. The draft can still change,
+so keep a version 1 backup as well:
+
+```bash
+cargo run -- backup file --as 3 --birthday <height> --out member-3-key.zbackup   # shows the 13 words once
+cargo run -- backup restore --in member-3-key.zbackup --save                     # asks for them
+```
+
 ## Testnet and NU7
 
 Public testnet activated NU7 at height 4,465,026 (Zebra 7.0.0-rc.0) before

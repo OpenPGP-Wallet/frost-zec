@@ -23,9 +23,10 @@ use minicbor::{Decode, Encode};
 use pczt::Pczt;
 use reddsa::frost::redpallas as frost;
 
+use crate::backup2::{self, BackupV2, Item, KeySource, MemberId};
 use crate::check::{self, Report};
 use crate::cosigning::Member;
-use crate::setup::{BACKUP, Group};
+use crate::setup::{BACKUP, COORDINATOR, Group};
 use crate::{backup, keys, pczt_io, signing};
 
 /// The old group, as the co-signer describes it to a new coordinator.
@@ -117,6 +118,57 @@ pub fn restore_member(
             public_key_package: info.public_key_package.clone(),
             fvk: restored.fvk,
             network: restored.network,
+        },
+        sk,
+        ufvk: info.ufvk.clone(),
+        address,
+    })
+}
+
+/// Restores a member from a version 2 backup (the draft of [`crate::backup2`])
+/// against the group the co-signer described, and returns it ready to sign.
+/// `items` are what the envelope carried after the payload.
+///
+/// The member is member 3, or the lost coordinator's own member 1, which a
+/// wallet keeps in a backup file that its seed opens. Either one signs the
+/// sweep with the co-signer's member 2, and the sweep leaves nothing for the
+/// lost device's share to spend.
+///
+/// The checks: the payload follows ZIP 2005 and restores under its own rules,
+/// group commitment included when it carries one; the viewing key it gives is
+/// the one the co-signer described, so a co-signer cannot pass another group
+/// off as the old one; the member is member 1 or 3, with the share, threshold
+/// and size of the public key package.
+pub fn restore_member_v2(
+    backup: BackupV2,
+    items: &[Item],
+    info: &GroupInfo,
+) -> Result<Group, Box<dyn Error>> {
+    if backup.key_source() != KeySource::Zip2005 {
+        return Err("the backup does not follow ZIP 2005".into());
+    }
+    let network = backup.network;
+    let restored = backup2::restore(backup, items, network, None)?;
+    if keys::ufvk(&restored.fvk, network)? != info.ufvk {
+        return Err(
+            "the co-signer describes another group than the one in the backup: \
+             do not go on with this co-signer"
+                .into(),
+        );
+    }
+    backup2::check_member(&restored, &info.public_key_package)?;
+    match restored.backup.id {
+        MemberId::Short(id) if [COORDINATOR, BACKUP].contains(&u16::from(id)) => {}
+        id => return Err(format!("the backup is member {id}, not member 1 or 3").into()),
+    }
+    let sk = *restored.backup.sk().ok_or("the backup holds no sk")?;
+    let address = keys::address(&restored.fvk, network)?;
+    Ok(Group {
+        member: Member {
+            key_package: restored.key_package,
+            public_key_package: info.public_key_package.clone(),
+            fvk: restored.fvk,
+            network,
         },
         sk,
         ufvk: info.ufvk.clone(),
@@ -216,5 +268,104 @@ mod tests {
             .to_string();
         assert!(refused.contains("not member 3"), "{refused}");
         drop(other_three);
+    }
+
+    /// The version 2 envelope of a member of a group on Testnet.
+    fn envelope(group: &Group) -> backup2::Envelope {
+        backup2::Envelope::of_member(
+            &group.member.key_package,
+            &group.member.public_key_package,
+            &group.sk,
+            NetworkType::Test,
+            4_600_000,
+        )
+        .unwrap()
+    }
+
+    fn payload(envelope: backup2::Envelope) -> (BackupV2, Vec<Item>) {
+        match envelope.payload {
+            backup2::Payload::V2(backup) => (backup, envelope.items),
+            backup2::Payload::V1(_) => panic!("a version 2 envelope"),
+        }
+    }
+
+    #[test]
+    fn members_1_and_3_are_restored_from_a_version_2_backup() {
+        let (one, two, three) = group();
+        let info = GroupInfo::new(&two.member, &two.ufvk);
+        for member in [&one, &three] {
+            // Through the bytes of an envelope, as a backup file holds them.
+            let bytes = envelope(member).to_bytes().unwrap();
+            let (backup, items) = payload(backup2::Envelope::from_bytes(&bytes).unwrap());
+            let restored = restore_member_v2(backup, &items, &info).unwrap();
+            assert_eq!(restored.address, member.address);
+            assert_eq!(restored.ufvk, member.ufvk);
+            assert_eq!(restored.member.id(), member.member.id());
+            assert_eq!(restored.sk, member.sk);
+            assert_eq!(
+                restored.member.key_package.signing_share(),
+                member.member.key_package.signing_share()
+            );
+        }
+        // From a string, which carries no group commitment, the public key
+        // package still checks the share.
+        let (backup, _) = payload(envelope(&one));
+        restore_member_v2(backup, &[], &info).unwrap();
+    }
+
+    #[test]
+    fn a_version_2_backup_of_another_group_or_member_is_refused() {
+        let (one, two, three) = group();
+        let (other_one, other, _) = group();
+        let info = GroupInfo::new(&two.member, &two.ufvk);
+        let refusal = |envelope: backup2::Envelope, info: &GroupInfo| {
+            let (backup, items) = payload(envelope);
+            restore_member_v2(backup, &items, info)
+                .err()
+                .unwrap()
+                .to_string()
+        };
+
+        // The co-signer describes another group than the backup's.
+        let lying = GroupInfo::new(&other.member, &other.ufvk);
+        let refused = refusal(envelope(&one), &lying);
+        assert!(refused.contains("another group"), "{refused}");
+        // The right viewing key with another group's public keys.
+        let mixed = GroupInfo {
+            public_key_package: other.member.public_key_package.clone(),
+            ufvk: two.ufvk.clone(),
+        };
+        let refused = refusal(envelope(&one), &mixed);
+        assert!(refused.contains("not this group's key"), "{refused}");
+        // The co-signer's own member recovers nothing.
+        let refused = refusal(envelope(&two), &info);
+        assert!(refused.contains("not member 1 or 3"), "{refused}");
+
+        // Another member's share under member 1's identifier: the group
+        // commitment catches it, and without it the public key package does.
+        let (mut swapped, items) = payload(envelope(&one));
+        swapped.share = payload(envelope(&three)).0.share;
+        let refused = restore_member_v2(swapped.clone(), &items, &info)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(refused.contains("group commitment"), "{refused}");
+        let refused = restore_member_v2(swapped, &[], &info)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(refused.contains("verifying share"), "{refused}");
+
+        // A payload that records another derivation than ZIP 2005.
+        let (mut legacy, _) = payload(envelope(&one));
+        if let backup2::GroupKey::FromSk { legacy, .. } = &mut legacy.group_key {
+            *legacy = true;
+        }
+        let refused = restore_member_v2(legacy, &[], &info)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(refused.contains("ZIP 2005"), "{refused}");
+        drop(other_one);
     }
 }
