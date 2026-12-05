@@ -159,8 +159,14 @@ Not implemented: the payload kept in two parts ("Keeping the secret fields apart
 passphrase encryption (an open issue of the draft), and the items registered to other wallets, which
 are read and skipped.
 
-Not checked yet: that the `age` tool opens these files, and that this code opens a file the tool
-wrote. Both directions were run against the Rust `age` crate (0.13.0) only.
+Checked by hand against the `age` tool, version 1.4.0 (5 December 2026, its Windows build), in
+both directions. The tool opens a file written by this code, in bytes and in the text form, and
+gives the envelope this code reads, byte for byte. This code restores a member from a file the tool
+wrote for the same recipient, with and without `-a`, and the restored key file is the original one.
+`age-keygen -y` gives the recipient this code computes, for a key from a backup mnemonic and for a
+key from a seed. `age-inspect` lists the recipient types `mlkem768x25519` and one grease stanza, and
+reports post-quantum encryption. The tool is not part of the test suite, which runs both directions
+against the Rust `age` crate (0.13.0).
 
 ## Implementations and test vectors
 
