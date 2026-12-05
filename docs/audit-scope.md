@@ -82,7 +82,7 @@ unit tests included:
 | `src/wire.rs` | 682 | CBOR messages, UR reader and its limits |
 | `src/setup.rs` | 866 | DKG over the pairing, `sk` by commit and reveal, the acknowledgement |
 | `src/cosigning.rs` | 469 | Signing session, co-signer review and approval |
-| `src/check.rs` | 910 | Signer checks on a PCZT, and what is shown |
+| `src/check.rs` | 987 | Signer checks on a PCZT, and what is shown |
 | `src/signing.rs` | 123 | Re-randomized FROST shares, aggregation, verification |
 | `src/pczt_io.rs` | 145 | Sighash, spends to sign, signature insertion |
 | `src/keys.rs` | 246 | ZIP 2005 key derivation (`use_qsk`) |
@@ -100,14 +100,14 @@ at the commit given with the audit request:
 
 | File | Lines | Role |
 |---|---|---|
-| `core/src/zcash_frost.rs` | 2,400 | FROST account: seat encryption, setup, PCZT creation, proving, broadcast |
+| `core/src/zcash_frost.rs` | 2,389 | FROST account: seat encryption, setup, PCZT creation, proving, broadcast |
 | `app/src-tauri/src/frost.rs` | 763 | Commands the web frontend calls, state between steps, native confirmations |
 | `app/src/main.js`, FROST section | about 500 | Screens; how backend text and SVG are displayed |
 
 In total about 9,600 lines of protocol and wallet code and 1,570 lines of test
-co-signer input handling, plus about 3,500 lines of integration tests and the
+co-signer input handling, plus about 4,000 lines of integration tests and the
 shared tamper cases of `vectors/tamper/`, which show the intended behaviour.
-(Counted on 2026-11-25, frost-zec 0.2.1 and OpenPGP Wallet 2.20.0; the audit
+(Counted on 2026-12-05, frost-zec 0.2.2 and OpenPGP Wallet 2.20.2; the audit
 request gives the counts at its commit.)
 
 ## 6. Out of scope
