@@ -285,3 +285,53 @@ fn the_coordinator_rejects_bad_or_foreign_replies() {
     };
     assert!(coordinating.finish(&wrong).is_err());
 }
+
+/// The request carries the transaction without its witnesses, viewing keys
+/// and ZIP 32 derivations. The co-signer reads the same payment for the same
+/// sighash, and the signatures go on the PCZT the coordinator was given.
+#[test]
+fn the_request_leaves_out_what_a_cosigner_has_no_use_for() {
+    let members = group();
+    let fvk = &members[0].fvk;
+    for tx in [
+        honest(fvk, text_memo("rent")),
+        two_spends(fvk, text_memo("rent")),
+    ] {
+        let full = with_derivations(build(fvk, tx));
+        let given = extras(&full);
+        assert_eq!(
+            given,
+            Extras {
+                proof: false,
+                witnesses: 2,
+                viewing_keys: 2,
+                spend_derivations: 2,
+                output_derivations: 2,
+            }
+        );
+        let pczt = pczt_io::serialize(full.clone()).unwrap();
+        let (coordinating, request, report) =
+            CoordinatorSession::request(&members[0], &pczt, &mut UnwrapErr(SysRng)).unwrap();
+
+        let sent = pczt_io::parse(&request.pczt).unwrap();
+        assert_eq!(extras(&sent), Extras::default());
+        assert_eq!(
+            pczt_io::sighash(&sent).unwrap(),
+            pczt_io::sighash(&full).unwrap()
+        );
+        assert!(
+            request.pczt.len() * 3 < pczt.len() * 2,
+            "{} bytes sent of {}",
+            request.pczt.len(),
+            pczt.len()
+        );
+
+        let pending = cosigning::review(&members[1], &request)
+            .ok()
+            .expect("an honest request");
+        assert_eq!(pending.report().lines, report.lines);
+        let signed = coordinating.finish(&pending.approve()).unwrap();
+        assert!(pczt_io::spends_to_sign(&signed).is_err());
+        assert_eq!(extras(&signed), given, "the PCZT signed is the one given");
+    }
+}

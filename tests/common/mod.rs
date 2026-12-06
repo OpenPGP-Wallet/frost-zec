@@ -388,3 +388,64 @@ pub fn named(pczt: Pczt, address: &str) -> Pczt {
     }
     labelled
 }
+
+// What a sign request leaves out of a PCZT.
+
+/// The data in an Ironwood bundle that a co-signer has no use for: whether
+/// there is a proof, then how many spends carry a witness, a viewing key and a
+/// ZIP 32 derivation, and how many outputs carry a derivation.
+#[derive(Debug, Default, PartialEq)]
+pub struct Extras {
+    pub proof: bool,
+    pub witnesses: usize,
+    pub viewing_keys: usize,
+    pub spend_derivations: usize,
+    pub output_derivations: usize,
+}
+
+/// Counts them with the Verifier role, which parses every field: the low-level
+/// Signer hides the viewing keys from its closure.
+pub fn extras(pczt: &Pczt) -> Extras {
+    use pczt::roles::verifier::{OrchardError, Verifier};
+    let mut found = Extras::default();
+    Verifier::new(pczt.clone())
+        .with_ironwood(|bundle| -> Result<(), OrchardError<Infallible>> {
+            let count = |has: fn(&orchard::pczt::Action) -> bool| {
+                bundle.actions().iter().filter(|action| has(action)).count()
+            };
+            found = Extras {
+                proof: bundle.zkproof().is_some(),
+                witnesses: count(|action| action.spend().witness().is_some()),
+                viewing_keys: count(|action| action.spend().fvk().is_some()),
+                spend_derivations: count(|action| action.spend().zip32_derivation().is_some()),
+                output_derivations: count(|action| action.output().zip32_derivation().is_some()),
+            };
+            Ok(())
+        })
+        .unwrap();
+    found
+}
+
+/// Writes a ZIP 32 derivation on every spend and every output, as a wallet
+/// that derives its keys from a seed does.
+pub fn with_derivations(pczt: Pczt) -> Pczt {
+    let count = action_count(&pczt);
+    let path = || {
+        orchard::pczt::Zip32Derivation::parse([9; 32], vec![0x8000_0020, 0x8000_0085, 0x8000_0000])
+            .unwrap()
+    };
+    let mut updated = pczt;
+    for index in 0..count {
+        updated = pczt::roles::updater::Updater::new(updated)
+            .update_ironwood_with(|mut bundle| {
+                bundle.update_action_with(index, |mut action| {
+                    action.set_spend_zip32_derivation(path());
+                    action.set_output_zip32_derivation(path());
+                    Ok(())
+                })
+            })
+            .unwrap()
+            .finish();
+    }
+    updated
+}
