@@ -10,6 +10,7 @@ use ff::PrimeField;
 use orchard::primitives::redpallas::{self, SpendAuth};
 use pczt::Pczt;
 use pczt::roles::low_level_signer::{OrchardParseError, Signer};
+use pczt::roles::redactor::Redactor;
 use zcash_primitives::transaction::TxVersion;
 use zcash_primitives::transaction::sighash::{PrecomputedSighashData, SignableInput};
 
@@ -110,6 +111,36 @@ pub fn spends_to_sign(pczt: &Pczt) -> Result<Vec<SpendToSign>, Box<dyn Error>> {
     Ok(found)
 }
 
+/// The PCZT as a coordinator sends it to a co-signer: the same transaction,
+/// without what a co-signer has no use for. The proof and each spend's
+/// witness are left out (a v6 signature covers neither proofs nor anchors),
+/// and so are the viewing key and the ZIP 32 derivations a PCZT may carry: a
+/// co-signer checks the spends against its own viewing key. Shown as animated
+/// QR codes, an unproven PCZT then takes about half as many parts.
+///
+/// The coordinator keeps the PCZT it was given, and puts the signatures on
+/// that one.
+pub fn for_cosigner(pczt: &Pczt) -> Result<Vec<u8>, Box<dyn Error>> {
+    let light = Redactor::new(pczt.clone())
+        .redact_ironwood_with(|mut bundle| {
+            bundle.clear_zkproof();
+            bundle.redact_actions(|mut action| {
+                action.clear_spend_witness();
+                action.clear_spend_fvk();
+                action.clear_spend_zip32_derivation();
+                action.clear_output_zip32_derivation();
+            });
+        })
+        .finish();
+    // Nothing taken out is part of what is signed. Should that ever change,
+    // the session must stop here, not after the user approved on the other
+    // device.
+    if sighash(&light)? != sighash(pczt)? {
+        return Err("the PCZT prepared for the co-signer is no longer the same transaction".into());
+    }
+    serialize(light)
+}
+
 /// Inserts one signature per spend. orchard checks each one against the
 /// spend's rk before accepting it.
 pub fn apply(
@@ -158,5 +189,40 @@ mod tests {
     fn finds_the_spend_waiting_for_a_signature() {
         let spends = spends_to_sign(&parse(IRONWOOD_V6).unwrap()).unwrap();
         assert_eq!(spends.len(), 1);
+    }
+
+    /// Whether the Ironwood bundle has a proof, and how many of its spends
+    /// have a witness.
+    fn proof_and_witnesses(pczt: &Pczt) -> (bool, usize) {
+        let bundle = pczt.ironwood();
+        let witnesses = bundle
+            .actions()
+            .iter()
+            .filter(|action| action.spend().witness().is_some())
+            .count();
+        (bundle.zkproof().is_some(), witnesses)
+    }
+
+    /// A proven PCZT goes to the co-signer without its proof and witnesses:
+    /// still the transaction that was signed on testnet, at a fraction of the
+    /// size.
+    #[test]
+    fn a_cosigner_gets_the_same_transaction_without_proof_or_witness() {
+        let full = parse(IRONWOOD_V6).unwrap();
+        assert_eq!(proof_and_witnesses(&full), (true, 5));
+        let bytes = for_cosigner(&full).unwrap();
+        let light = parse(&bytes).unwrap();
+        assert_eq!(proof_and_witnesses(&light), (false, 0));
+        assert_eq!(
+            hex::encode(sighash(&light).unwrap()),
+            "7d48149e6ae74a301bc74c7e1a5af48c52c0d20550a086899db07555e73f53a5"
+        );
+        assert_eq!(spends_to_sign(&light).unwrap().len(), 1);
+        assert!(
+            bytes.len() * 4 < IRONWOOD_V6.len(),
+            "{} bytes of {}",
+            bytes.len(),
+            IRONWOOD_V6.len()
+        );
     }
 }

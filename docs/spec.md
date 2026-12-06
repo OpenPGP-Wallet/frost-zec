@@ -242,8 +242,13 @@ session id chosen by the coordinator, which owns the session:
 
 1. **sign-request**, coordinator → co-signer:
    `{1: session, 2: coordinator id, 3: PCZT, 4: [commitment per spend]}`. The
-   PCZT is unproven (a v6 signature covers neither proofs nor anchors). Up to
-   four spends, one fresh commitment each, in bundle order.
+   PCZT is unproven (a v6 signature covers neither proofs nor anchors). The
+   reference coordinator also leaves out the spends' witnesses, and the viewing
+   key and ZIP 32 derivations a PCZT may carry: the signature covers none of
+   them, and the co-signer checks the spends against its own copy of the
+   group's viewing key (§ 6.1). It keeps the PCZT it was given and puts the
+   signatures on that one. Up to four spends, one fresh commitment each, in
+   bundle order.
 2. **sign-reply**, co-signer → coordinator:
    `{1: session, 2: co-signer id, 3: [commitment per spend], 4: [share per spend]}`
    once the user approves, or `{1: session, 2: co-signer id, 5: reason}` when it

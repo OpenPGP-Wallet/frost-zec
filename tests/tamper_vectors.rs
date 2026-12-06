@@ -26,7 +26,7 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use common::*;
 use frost_zec::cosigning::{self, Member, Reply, Request, SESSION_ID_SIZE};
@@ -515,18 +515,23 @@ fn expected_payments(case: &Value, network: NetworkType) -> Vec<(String, String)
         .collect()
 }
 
-#[test]
-fn every_case_passes() {
-    let mut ids: Vec<_> = fs::read_dir(DIR)
+/// The directory of every case.
+fn case_dirs() -> Vec<PathBuf> {
+    let mut dirs: Vec<_> = fs::read_dir(DIR)
         .unwrap()
         .filter_map(|entry| {
             let path = entry.unwrap().path();
             path.is_dir().then_some(path)
         })
         .collect();
-    ids.sort();
-    assert!(ids.len() >= 18, "{} cases", ids.len());
-    for dir in ids {
+    dirs.sort();
+    assert!(dirs.len() >= 18, "{} cases", dirs.len());
+    dirs
+}
+
+#[test]
+fn every_case_passes() {
+    for dir in case_dirs() {
         let case: Value =
             serde_json::from_slice(&fs::read(dir.join("case.json")).unwrap()).unwrap();
         let id = case["id"].as_str().unwrap();
@@ -1171,4 +1176,41 @@ fn every_sequence_case_passes() {
     }
     assert!(count >= 2, "{count} sequence cases");
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
+/// A sign request carries the PCZT without its witnesses and key data
+/// (`pczt_io::for_cosigner`). No case reads differently in that form: an
+/// accepted PCZT shows the same lines for the same sighash, and a refused one
+/// is refused in the same words.
+#[test]
+fn no_case_reads_differently_as_a_request_carries_it() {
+    let mut compared = 0;
+    for dir in case_dirs() {
+        let case: Value =
+            serde_json::from_slice(&fs::read(dir.join("case.json")).unwrap()).unwrap();
+        let id = case["id"].as_str().unwrap();
+        let (network, fvk) = keys::parse_ufvk(case["group"]["ufvk"].as_str().unwrap()).unwrap();
+        let clock = case["clock"].as_u64().unwrap();
+        let verdict = |pczt: &Pczt| {
+            check::analyze_at(pczt, &fvk, network, clock)
+                .map(|report| report.lines)
+                .map_err(|e| e.to_string())
+        };
+        for name in ["accepted.pczt", "refused.pczt"] {
+            let Ok(bytes) = fs::read(dir.join(name)) else {
+                assert_eq!(name, "refused.pczt", "{id}");
+                continue;
+            };
+            let full = pczt_io::parse(&bytes).unwrap();
+            let light = pczt_io::parse(&pczt_io::for_cosigner(&full).unwrap()).unwrap();
+            assert_eq!(verdict(&light), verdict(&full), "{id}/{name}");
+            assert_eq!(
+                pczt_io::sighash(&light).unwrap(),
+                pczt_io::sighash(&full).unwrap(),
+                "{id}/{name}"
+            );
+            compared += 1;
+        }
+    }
+    assert!(compared >= 30, "{compared} PCZTs compared");
 }
