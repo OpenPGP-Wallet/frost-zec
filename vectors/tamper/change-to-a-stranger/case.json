@@ -1,0 +1,35 @@
+{
+  "accepted": {
+    "sha256": "afe5ed50c657fc07f417c8f1c577bfeafabbef0de9920a6814aeb6e1aad4a9a7",
+    "sighash": "abc3d2ffa5357cd827302da01cbd617ce694c56162da632f85739694db4a0415"
+  },
+  "approved": {
+    "payments": [
+      {
+        "address": "u1evdt2sqv0hgjvmg9uhl50q7xlawxaehlvk7eldmwspz58w374kylvy0fm8mncqggldputmy5uztk384s6k7k9kkr9al5559n6cpfnkc5",
+        "amount": 400000,
+        "memo": "invoice 42"
+      }
+    ]
+  },
+  "changed": "the change output paid to a stranger's receiver, encrypted with the group's internal outgoing viewing key as change is",
+  "class": [
+    "change",
+    "payment"
+  ],
+  "clock": 1794101577,
+  "description": "The change keeps its value and is encrypted the way change is, but its receiver is not one of the group's own addresses. A signer that takes the second output to be change without checking its receiver would let the coordinator keep it.",
+  "format": 1,
+  "group": {
+    "own_addresses": [
+      "u1u4zdvtcrjt4cnffw3shrx440754g0mhr4a7fenck686tfr6rdqy9wu5v39ydpgm4ut37qnlh9kpw9fsp8wcwyu2y2r5stjhj0qwfnmrq"
+    ],
+    "ufvk": "uview1pts2jac4k89kfspszysy9el720ftantyfghjurj0gnuksfzeksudh8wwdftfdlvn87wpwkzwv27unfh9s0mjh6g8w3m7zfx7yxclnqhck22kzz5x3l47ue39vy5d0896mgqyg2pgrsux694zxdthj0nr9yz5wnq86ec86qp6qljyk08udlq2vtcvjwq5e"
+  },
+  "height": 3550000,
+  "id": "change-to-a-stranger",
+  "network": "main",
+  "refused": {
+    "sha256": "09eb51fdd54b41ed8c6cc32e5f88dabbf3df682545f3c62dbbe08b9c8b5f054a"
+  }
+}
