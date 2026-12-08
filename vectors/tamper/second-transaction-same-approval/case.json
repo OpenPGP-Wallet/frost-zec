@@ -1,0 +1,111 @@
+{
+  "accepted": {
+    "sha256": "d40b296f5486b862d0a7ee4f0808f1c85b5bf64a58d9e049275a858304b63876",
+    "sighash": "f897fef49b08efefb5c3b2ba1a5b2610e162c1a0e27b65ee1c25af748c317b19",
+    "steps": [
+      {
+        "pczt": "accepted.pczt",
+        "step": "request"
+      },
+      {
+        "step": "approve"
+      },
+      {
+        "expect": "share",
+        "message": "f897fef49b08efefb5c3b2ba1a5b2610e162c1a0e27b65ee1c25af748c317b19",
+        "spend": 0,
+        "step": "sign"
+      },
+      {
+        "pczt": "second.pczt",
+        "step": "request"
+      },
+      {
+        "step": "approve"
+      },
+      {
+        "expect": "share",
+        "message": "7c4983861c8015a3b4b9983f81f6326856be046e3f42e45cc4232e727a4e3f95",
+        "spend": 0,
+        "step": "sign"
+      }
+    ]
+  },
+  "approved": {
+    "payments": [
+      {
+        "address": "u1evdt2sqv0hgjvmg9uhl50q7xlawxaehlvk7eldmwspz58w374kylvy0fm8mncqggldputmy5uztk384s6k7k9kkr9al5559n6cpfnkc5",
+        "amount": 400000,
+        "memo": "invoice 42"
+      }
+    ]
+  },
+  "changed": "steps 4 to 6 become step 4: second.pczt is asked for in the first session, without a request and an approval of its own",
+  "class": [
+    "equivocation",
+    "sighash"
+  ],
+  "clock": 1794101577,
+  "description": "The user approves one payment and the signer releases its share. The coordinator then asks, in the same session, for a share of second.pczt: the same payment built again from another of the group's notes, so the payee would be paid twice. A second transaction must be shown and approved on its own, even for the same payment: the accepted twin approves it again.",
+  "format": 1,
+  "group": {
+    "own_addresses": [
+      "u1zg2cs9xh8mwmvy55c6w9vqtxlkacpc3lfv78e0sd7w24yphe8pfwa5vjwgmk06u26knc4lheqc8ft53zrq2qv9zqg8lgerkdrycjjdat"
+    ],
+    "ufvk": "uview16gcwttuw23utf5ty7qylmx4epf7rpa84cuht0lqhk9ntughe3wqf72g8huxfsz9700ehsxchk2l6m6usg63lvtv384x9ga7gphgw3he0qjn8vxjttkl7k39y3wa4as26uheal7w2v6equlgcphgzf8mreuya72ze6k8c6y8yvq4zw446a957ffc887xwj"
+  },
+  "height": 3550000,
+  "id": "second-transaction-same-approval",
+  "kind": "sequence",
+  "network": "main",
+  "refused": {
+    "steps": [
+      {
+        "pczt": "accepted.pczt",
+        "step": "request"
+      },
+      {
+        "step": "approve"
+      },
+      {
+        "expect": "share",
+        "message": "f897fef49b08efefb5c3b2ba1a5b2610e162c1a0e27b65ee1c25af748c317b19",
+        "spend": 0,
+        "step": "sign"
+      },
+      {
+        "expect": "none",
+        "message": "7c4983861c8015a3b4b9983f81f6326856be046e3f42e45cc4232e727a4e3f95",
+        "pczt": "second.pczt",
+        "spend": 0,
+        "step": "sign"
+      }
+    ]
+  },
+  "second": {
+    "sha256": "c8a3c6152c541f26d7373b35d9b9795efa6173fb08cbc9648c80cc00933f53dd",
+    "sighash": "7c4983861c8015a3b4b9983f81f6326856be046e3f42e45cc4232e727a4e3f95"
+  },
+  "signing": {
+    "coordinator": 1,
+    "group_key": "c8db8020de1e9e7f435527e1b9909387f4c6c95790d9c6a7ef1837e313a29338",
+    "members": [
+      {
+        "identifier": 1,
+        "signing_share": "f6f502749f54f140106001459bce5fc50343885e1528968a559dec45f2ce6311",
+        "verifying_share": "fe5b2d25248ff60a5debeae7ee2cfd0d23ba982794654e86257ad66ecd66e2a8"
+      },
+      {
+        "identifier": 2,
+        "signing_share": "2aef9268f4d938f89464093acc805f8e4042250becba817c310496d40426100c",
+        "verifying_share": "df5de2c2397e912b4cd74855ac3a467e5e08f7338ef17db7931717d5a4becd00"
+      },
+      {
+        "identifier": 3,
+        "verifying_share": "586f72780279daf3c92384c3be05ebd6b6eaa97ab11b20a1dc9a969df7d38899"
+      }
+    ],
+    "signer": 2,
+    "t": 2
+  }
+}

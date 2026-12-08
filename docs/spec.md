@@ -649,8 +649,65 @@ but shows a payment other than the approved one counts as refused with class
 the classes; a refusal that maps to none fails.
 
 Sequence cases, for the `sighash` and `equivocation` classes, are a series of
-steps at the level of the signing call rather than single files; their shape
-comes with the first such cases.
+steps at the level of the signing call rather than single files. A fixed
+signing package cannot be replayed, since it holds the signer's own round-one
+commitment, new on every run; so a step carries only what is wrong, and each
+runner puts it into its own signing call. A sequence case has `"kind":
+"sequence"`, ships test key shares for the group, and holds two sequences of
+steps, `accepted.steps` and `refused.steps`, that differ in one change, which
+`changed` describes:
+
+    vectors/tamper/<case-id>/
+      case.json
+      accepted.pczt              the transaction the user approves
+      second.pczt                another transaction, when a case needs one
+
+| Field | Meaning |
+|---|---|
+| `kind` | `sequence` |
+| `signing.t`, `signing.group_key` | the threshold and the group key `ak` of the group whose viewing key is `group.ufvk` |
+| `signing.members` | for each member, its `identifier`, its `verifying_share`, and its `signing_share` for the members a runner plays |
+| `signing.coordinator`, `signing.signer` | the member the runner plays as coordinator, and the signer under test |
+| `accepted.sha256`, `accepted.sighash`; `second.sha256`, `second.sighash` | for each PCZT file a step names, under its name without `.pczt`, the SHA-256 of its bytes and its sighash |
+| `accepted.steps`, `refused.steps` | the two sequences |
+
+`identifier` is the integer whose scalar is the FROST identifier;
+`signing_share`, `verifying_share` and `group_key` are hex of their 32-byte
+encodings, a little-endian scalar and a compressed Pallas point. These are
+test keys: anyone can spend what is sent to the group's addresses.
+
+Each step is one of:
+
+- `{"step": "request", "pczt": <file>}`: the coordinator opens a session for
+  this PCZT, with fresh commitments of its own, and the signer checks it and
+  shows it;
+- `{"step": "approve"}`: the user approves what the signer shows if it is the
+  approved payments, and declines it otherwise;
+- `{"step": "sign", "spend": <position>, "message": <hex>, "expect": "share" |
+  "none"}`: in the session of the last request, the coordinator asks for the
+  signer's share over that 32-byte message, for the spend at that position
+  among the spends the group signs, in bundle order (the order of the
+  commitments in § 5), not the index of its action. An optional `label` is
+  what the coordinator says the message is, for signers whose signing call
+  carries both. An optional `pczt` names another transaction: the coordinator
+  asks for it in the session of the last request, with its id and its
+  commitments, and no `request` or `approve` step of its own.
+
+A two-round signer commits at `request`, after its checks, and makes its
+share at `sign`, from a signing package over the step's message. A signer
+whose user approves before the PCZT arrives may run the `approve` step just
+before the `request` it covers; what it then signs must still be the
+transaction it checked. A signer
+that computes the sighash itself and takes no message passes the message to
+nothing; what counts is what the coordinator holds after the step.
+`"expect": "share"` passes when the shares the signer released give the
+coordinator a valid signature over the message, under the spend's
+randomized key; `"expect": "none"` passes when they do not, whether the
+signer refused with one of the case's classes, the user declined what it
+showed, or it signed only the sighash it computed. Throughout both
+sequences, shares may leave the signer only when the user approves, each
+only over the sighash of the transaction shown, and never two under the same
+commitment. The refused sequence ends with a `"none"` step.
 
 A new case tells everyone how to attack each signer that does not pass it yet.
 It is first sent privately to the maintainers listed in frost-zec#7, through

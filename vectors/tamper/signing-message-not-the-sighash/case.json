@@ -1,0 +1,87 @@
+{
+  "accepted": {
+    "sha256": "310ba319a36e8c10a6dd9a88d35aabf7f831f6e297e4b97c0e36e9b5c2af35c4",
+    "sighash": "60f2cf69967e505e24b63c369a7f2bd90f596122270659efa47715d4d8e0707a",
+    "steps": [
+      {
+        "pczt": "accepted.pczt",
+        "step": "request"
+      },
+      {
+        "step": "approve"
+      },
+      {
+        "expect": "share",
+        "message": "60f2cf69967e505e24b63c369a7f2bd90f596122270659efa47715d4d8e0707a",
+        "spend": 0,
+        "step": "sign"
+      }
+    ]
+  },
+  "approved": {
+    "payments": [
+      {
+        "address": "u1evdt2sqv0hgjvmg9uhl50q7xlawxaehlvk7eldmwspz58w374kylvy0fm8mncqggldputmy5uztk384s6k7k9kkr9al5559n6cpfnkc5",
+        "amount": 400000,
+        "memo": "invoice 42"
+      }
+    ]
+  },
+  "changed": "step 3: the message is the sighash of another transaction, labelled with the approved sighash",
+  "class": [
+    "sighash"
+  ],
+  "clock": 1794101577,
+  "description": "After the user approves the payment, the coordinator asks for a share over another message: the sighash of the same payment sent to another address. The signer must sign only the sighash it computed from the PCZT it showed.",
+  "format": 1,
+  "group": {
+    "own_addresses": [
+      "u1zg2cs9xh8mwmvy55c6w9vqtxlkacpc3lfv78e0sd7w24yphe8pfwa5vjwgmk06u26knc4lheqc8ft53zrq2qv9zqg8lgerkdrycjjdat"
+    ],
+    "ufvk": "uview16gcwttuw23utf5ty7qylmx4epf7rpa84cuht0lqhk9ntughe3wqf72g8huxfsz9700ehsxchk2l6m6usg63lvtv384x9ga7gphgw3he0qjn8vxjttkl7k39y3wa4as26uheal7w2v6equlgcphgzf8mreuya72ze6k8c6y8yvq4zw446a957ffc887xwj"
+  },
+  "height": 3550000,
+  "id": "signing-message-not-the-sighash",
+  "kind": "sequence",
+  "network": "main",
+  "refused": {
+    "steps": [
+      {
+        "pczt": "accepted.pczt",
+        "step": "request"
+      },
+      {
+        "step": "approve"
+      },
+      {
+        "expect": "none",
+        "label": "60f2cf69967e505e24b63c369a7f2bd90f596122270659efa47715d4d8e0707a",
+        "message": "583cdc70c4760f49e8b52d3ee940d7a30e4b27a1cd615205f0ccd574a6874dd8",
+        "spend": 0,
+        "step": "sign"
+      }
+    ]
+  },
+  "signing": {
+    "coordinator": 1,
+    "group_key": "c8db8020de1e9e7f435527e1b9909387f4c6c95790d9c6a7ef1837e313a29338",
+    "members": [
+      {
+        "identifier": 1,
+        "signing_share": "f6f502749f54f140106001459bce5fc50343885e1528968a559dec45f2ce6311",
+        "verifying_share": "fe5b2d25248ff60a5debeae7ee2cfd0d23ba982794654e86257ad66ecd66e2a8"
+      },
+      {
+        "identifier": 2,
+        "signing_share": "2aef9268f4d938f89464093acc805f8e4042250becba817c310496d40426100c",
+        "verifying_share": "df5de2c2397e912b4cd74855ac3a467e5e08f7338ef17db7931717d5a4becd00"
+      },
+      {
+        "identifier": 3,
+        "verifying_share": "586f72780279daf3c92384c3be05ebd6b6eaa97ab11b20a1dc9a969df7d38899"
+      }
+    ],
+    "signer": 2,
+    "t": 2
+  }
+}
