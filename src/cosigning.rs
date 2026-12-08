@@ -95,7 +95,9 @@ pub struct Request {
     pub session: [u8; SESSION_ID_SIZE],
     /// The coordinator's identifier.
     pub member: Identifier,
-    /// The PCZT, unproven: a v6 signature covers neither proofs nor anchors.
+    /// The PCZT. A coordinator sends it without proof, witnesses or key data
+    /// ([`pczt_io::for_cosigner`]): a v6 signature covers neither proofs nor
+    /// anchors.
     pub pczt: Vec<u8>,
     /// The coordinator's fresh commitment for each spend, in bundle order.
     pub commitments: Vec<SigningCommitments>,
@@ -254,6 +256,10 @@ impl CoordinatorSession {
     /// have built what the user asked for), then commits to fresh nonces for
     /// each spend. A new request, even for the same transaction, opens a new
     /// session with new nonces.
+    ///
+    /// The request carries the PCZT without what a co-signer has no use for
+    /// ([`pczt_io::for_cosigner`]); the session keeps the PCZT as given, and
+    /// [`finish`](Self::finish) signs that one.
     pub fn request<R: CryptoRng + ?Sized>(
         member: &Member,
         pczt_bytes: &[u8],
@@ -266,6 +272,7 @@ impl CoordinatorSession {
         if spends.len() > MAX_SPENDS {
             return Err(format!("more than {MAX_SPENDS} spends in one transaction").into());
         }
+        let for_cosigner = pczt_io::for_cosigner(&pczt)?;
         let mut session = [0u8; SESSION_ID_SIZE];
         rng.fill_bytes(&mut session);
         let (nonces, commitments): (Vec<_>, Vec<_>) = spends
@@ -275,7 +282,7 @@ impl CoordinatorSession {
         let request = Request {
             session,
             member: member.id(),
-            pczt: pczt_bytes.to_vec(),
+            pczt: for_cosigner,
             commitments: commitments.clone(),
         };
         let coordinator = CoordinatorSession {
