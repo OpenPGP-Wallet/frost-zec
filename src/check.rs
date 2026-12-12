@@ -412,7 +412,9 @@ pub fn analyze_at(
     let external_ivk = PreparedIncomingViewingKey::new(&fvk.to_ivk(Scope::External));
     let internal_ivk = PreparedIncomingViewingKey::new(&fvk.to_ivk(Scope::Internal));
 
-    Signer::new(pczt.clone()).sign_ironwood_with(|_, bundle, _| -> Result<(), TxError> {
+    let signer =
+        Signer::new(pczt.clone()).map_err(|e| format!("the PCZT cannot be signed: {e}"))?;
+    signer.sign_ironwood_with(|_, bundle, _| -> Result<(), TxError> {
         let refuse = |what: &str, error: &dyn std::fmt::Debug| {
             TxError::Refused(format!("{what}: {error:?}"))
         };
@@ -924,6 +926,7 @@ mod tests {
             crate::pczt_io::parse(include_bytes!("../tests/fixtures/ironwood_v6.pczt")).unwrap();
         assert_eq!(*pczt.global().tx_version(), V6_TX_VERSION);
         Signer::new(pczt.clone())
+            .unwrap()
             .sign_ironwood_with(|_, bundle, _| -> Result<(), TxError> {
                 for (index, action) in bundle.actions().iter().enumerate() {
                     check_spend_structure(

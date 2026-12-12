@@ -268,6 +268,7 @@ pub fn zero_value_output(to: Address, ovk: Ovk) -> Output {
 pub fn action_count(pczt: &Pczt) -> usize {
     let mut count = 0;
     pczt::roles::low_level_signer::Signer::new(pczt.clone())
+        .unwrap()
         .sign_ironwood_with(|_, bundle, _| -> Result<(), pczt_io::TxError> {
             count = bundle.actions().len();
             Ok(())
@@ -282,6 +283,7 @@ pub fn action_count(pczt: &Pczt) -> usize {
 pub fn garble_ciphertext(pczt: &Pczt, value: u64) -> Pczt {
     let mut ciphertext = None;
     pczt::roles::low_level_signer::Signer::new(pczt.clone())
+        .unwrap()
         .sign_ironwood_with(|_, bundle, _| -> Result<(), pczt_io::TxError> {
             for action in bundle.actions() {
                 if action.output().value().map(|v| v.inner()) == Some(value) {
@@ -315,6 +317,7 @@ pub fn garble_ciphertext(pczt: &Pczt, value: u64) -> Pczt {
 pub fn zero_randomizer(pczt: &Pczt, group: &FullViewingKey, value: u64) -> Pczt {
     let mut found = None;
     pczt::roles::low_level_signer::Signer::new(pczt.clone())
+        .unwrap()
         .sign_ironwood_with(|_, bundle, _| -> Result<(), pczt_io::TxError> {
             for action in bundle.actions() {
                 let spend = action.spend();
@@ -377,6 +380,7 @@ pub fn named(pczt: Pczt, address: &str) -> Pczt {
     let mut labelled = pczt;
     for index in 0..count {
         labelled = pczt::roles::updater::Updater::new(labelled)
+            .unwrap()
             .update_ironwood_with(|mut bundle| {
                 bundle.update_action_with(index, |mut action| {
                     action.set_output_user_address(address.into());
@@ -409,6 +413,7 @@ pub fn extras(pczt: &Pczt) -> Extras {
     use pczt::roles::verifier::{OrchardError, Verifier};
     let mut found = Extras::default();
     Verifier::new(pczt.clone())
+        .unwrap()
         .with_ironwood(|bundle| -> Result<(), OrchardError<Infallible>> {
             let count = |has: fn(&orchard::pczt::Action) -> bool| {
                 bundle.actions().iter().filter(|action| has(action)).count()
@@ -437,6 +442,7 @@ pub fn with_derivations(pczt: Pczt) -> Pczt {
     let mut updated = pczt;
     for index in 0..count {
         updated = pczt::roles::updater::Updater::new(updated)
+            .unwrap()
             .update_ironwood_with(|mut bundle| {
                 bundle.update_action_with(index, |mut action| {
                     action.set_spend_zip32_derivation(path());

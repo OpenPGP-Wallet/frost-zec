@@ -32,6 +32,7 @@ fn stranger_address() -> String {
 fn named(pczt: Pczt, address: &str) -> Pczt {
     let mut count = 0;
     pczt::roles::low_level_signer::Signer::new(pczt.clone())
+        .unwrap()
         .sign_ironwood_with(|_, bundle, _| -> Result<(), pczt_io::TxError> {
             count = bundle.actions().len();
             Ok(())
@@ -40,6 +41,7 @@ fn named(pczt: Pczt, address: &str) -> Pczt {
     let mut labelled = pczt;
     for index in 0..count {
         labelled = Updater::new(labelled)
+            .unwrap()
             .update_ironwood_with(|mut bundle| {
                 bundle.update_action_with(index, |mut action| {
                     action.set_output_user_address(address.into());

@@ -1181,10 +1181,13 @@ fn every_sequence_case_passes() {
 /// A sign request carries the PCZT without its witnesses and key data
 /// (`pczt_io::for_cosigner`). No case reads differently in that form: an
 /// accepted PCZT shows the same lines for the same sighash, and a refused one
-/// is refused in the same words.
+/// is refused in the same words. A PCZT that still holds a dummy spending key
+/// does not become a request at all: the pczt library refuses to compute its
+/// sighash (ZIP 374), and the co-signer refuses it too.
 #[test]
 fn no_case_reads_differently_as_a_request_carries_it() {
     let mut compared = 0;
+    let mut no_request = Vec::new();
     for dir in case_dirs() {
         let case: Value =
             serde_json::from_slice(&fs::read(dir.join("case.json")).unwrap()).unwrap();
@@ -1202,7 +1205,12 @@ fn no_case_reads_differently_as_a_request_carries_it() {
                 continue;
             };
             let full = pczt_io::parse(&bytes).unwrap();
-            let light = pczt_io::parse(&pczt_io::for_cosigner(&full).unwrap()).unwrap();
+            let Ok(request) = pczt_io::for_cosigner(&full) else {
+                assert!(verdict(&full).is_err(), "{id}/{name}");
+                no_request.push(format!("{id}/{name}"));
+                continue;
+            };
+            let light = pczt_io::parse(&request).unwrap();
             assert_eq!(verdict(&light), verdict(&full), "{id}/{name}");
             assert_eq!(
                 pczt_io::sighash(&light).unwrap(),
@@ -1213,4 +1221,5 @@ fn no_case_reads_differently_as_a_request_carries_it() {
         }
     }
     assert!(compared >= 30, "{compared} PCZTs compared");
+    assert_eq!(no_request, ["io-finalizer-skipped/refused.pczt"]);
 }

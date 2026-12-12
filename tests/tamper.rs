@@ -481,6 +481,7 @@ fn no_single_redaction_changes_what_is_shown_and_signed() {
     for index in 0..count {
         for (name, redaction) in redactions {
             let redacted = Redactor::new(honest_pczt.clone())
+                .unwrap()
                 .redact_ironwood_with(|mut bundle| {
                     bundle.redact_action(index, |mut action| redaction(&mut action))
                 })

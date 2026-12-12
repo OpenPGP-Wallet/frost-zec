@@ -12,9 +12,10 @@ categories = ["cryptography", "cryptography::cryptocurrencies"]
 # prototype's key storage (data/), signing sessions or local PCZT files.
 include = ["/src/**", "/tests/fixtures/**", "/docs/**", "/README.md", "/LICENSE", "/CONTRIBUTING.md"]
 
-# The NU7 releases of the Zcash libraries (2026-10-21). PCZTs keep the same
-# encoding as before, so files from zcash-devtool still parse here and go back
-# to it unchanged.
+# The NU8 versions of the Zcash libraries. Until they are released, the
+# librustzcash crates come from one commit (see [patch.crates-io] below).
+# PCZTs of v6 transactions keep the same encoding as before, so files from
+# zcash-devtool still parse here and go back to it unchanged.
 [dependencies]
 argon2 = "0.5"
 base64ct = { version = "1.6", features = ["alloc"] }
@@ -26,7 +27,7 @@ ff = "0.14"
 frost-rerandomized = "=3.0.0"
 hex = "0.4"
 minicbor = { version = "2.3.1", features = ["derive", "alloc"] }
-orchard = { version = "=0.16.0", default-features = false, features = ["std", "unstable-frost"] }
+orchard = { version = "=0.17.0-pre.0", default-features = false, features = ["std", "unstable-frost"] }
 pasta_curves = "0.6"
 # The transaction extractor is left to the tests (dev-dependencies): the library
 # never extracts a transaction, and the feature would bring the proof circuits
@@ -41,9 +42,9 @@ serde_json = "1"
 sha2 = "0.10"
 ur = "0.5.2"
 x-wing = { version = "0.1.1", features = ["zeroize"] }
-zcash_address = "=0.14.0"
-zcash_primitives = { version = "=0.31.0", default-features = false }
-zcash_protocol = "=0.11.0"
+zcash_address = "=0.15.0-pre.1"
+zcash_primitives = { version = "=0.32.0-pre.1", default-features = false }
+zcash_protocol = "=0.12.0-pre.1"
 zeroize = "1"
 # Only the command-line tool uses these: showing animated QR codes in the
 # terminal and passing messages through the clipboard ("cli"), and reading QR
@@ -70,8 +71,8 @@ required-features = ["cli"]
 qrcode = { version = "0.14", default-features = false, features = ["image"] }
 pczt = { version = "=0.10.0", features = ["io-finalizer", "zcp-builder", "signer", "prover", "tx-extractor"] }
 rand = "0.8"
-zcash_primitives = { version = "=0.31.0", default-features = false, features = ["std", "non-standard-fees"] }
-zcash_protocol = "=0.11.0"
+zcash_primitives = { version = "=0.32.0-pre.1", default-features = false, features = ["std", "non-standard-fees"] }
+zcash_protocol = "=0.12.0-pre.1"
 
 # Argon2id at the cost a backup file requires (64 MiB, 3 passes) takes
 # seconds unoptimized: the tests build it optimized.
@@ -80,3 +81,17 @@ opt-level = 3
 
 [profile.dev.package.blake2]
 opt-level = 3
+
+# NU8 (ZIP 280) is in the librustzcash main branch, but pczt and the wallet
+# crates have no release that knows it yet. All the crates of that repository
+# come from the same commit, so their types stay one. Remove this section
+# once the NU8 releases are on crates.io.
+[patch.crates-io]
+equihash = { git = "https://github.com/zcash/librustzcash", rev = "78a9d246a51e7ecfd53efa74400e788a3087556b" }
+f4jumble = { git = "https://github.com/zcash/librustzcash", rev = "78a9d246a51e7ecfd53efa74400e788a3087556b" }
+pczt = { git = "https://github.com/zcash/librustzcash", rev = "78a9d246a51e7ecfd53efa74400e788a3087556b" }
+zcash_address = { git = "https://github.com/zcash/librustzcash", rev = "78a9d246a51e7ecfd53efa74400e788a3087556b" }
+zcash_encoding = { git = "https://github.com/zcash/librustzcash", rev = "78a9d246a51e7ecfd53efa74400e788a3087556b" }
+zcash_primitives = { git = "https://github.com/zcash/librustzcash", rev = "78a9d246a51e7ecfd53efa74400e788a3087556b" }
+zcash_protocol = { git = "https://github.com/zcash/librustzcash", rev = "78a9d246a51e7ecfd53efa74400e788a3087556b" }
+zcash_transparent = { git = "https://github.com/zcash/librustzcash", rev = "78a9d246a51e7ecfd53efa74400e788a3087556b" }

@@ -12,7 +12,6 @@ use pczt::Pczt;
 use pczt::roles::low_level_signer::{OrchardParseError, Signer};
 use pczt::roles::redactor::Redactor;
 use zcash_primitives::transaction::TxVersion;
-use zcash_primitives::transaction::sighash::{PrecomputedSighashData, SignableInput};
 
 /// Errors raised inside the low-level signer callbacks.
 #[derive(Debug)]
@@ -73,17 +72,17 @@ pub fn sighash(pczt: &Pczt) -> Result<[u8; 32], Box<dyn Error>> {
     if tx_data.version() != TxVersion::V6 {
         return Err("only v6 (NU6.3, Ironwood) transactions are supported".into());
     }
-    let precomputed = PrecomputedSighashData::new_zip244(tx_data)
-        .map_err(|_| "cannot compute the sighash of this transaction")?;
-    Ok(*precomputed
-        .signature_hash(&SignableInput::Shielded)
-        .as_ref())
+    // The digest shared by every shielded spend of a v5 or v6 transaction
+    // (ZIP 244), as the pczt Signer role computes it.
+    pczt::roles::signer::Signer::new(pczt.clone())
+        .and_then(|signer| signer.shielded_sighash())
+        .map_err(|e| format!("cannot compute the sighash of this transaction: {e:?}").into())
 }
 
 /// The Ironwood spends that still need a signature. Spends in the sealed
 /// Orchard pool are refused: this prototype only spends Ironwood notes.
 pub fn spends_to_sign(pczt: &Pczt) -> Result<Vec<SpendToSign>, Box<dyn Error>> {
-    Signer::new(pczt.clone()).sign_orchard_with(|_, bundle, _| {
+    Signer::new(pczt.clone())?.sign_orchard_with(|_, bundle, _| {
         let waiting = bundle.actions().iter().any(|action| action.spend().spend_auth_sig().is_none() && action.spend().alpha().is_some());
         if waiting {
             return Err(TxError::Refused("the transaction spends from the sealed Orchard pool, which this prototype does not sign".into()));
@@ -92,7 +91,7 @@ pub fn spends_to_sign(pczt: &Pczt) -> Result<Vec<SpendToSign>, Box<dyn Error>> {
     })?;
 
     let mut found = Vec::new();
-    Signer::new(pczt.clone()).sign_ironwood_with(|_, bundle, _| -> Result<(), TxError> {
+    Signer::new(pczt.clone())?.sign_ironwood_with(|_, bundle, _| -> Result<(), TxError> {
         for (index, action) in bundle.actions().iter().enumerate() {
             if action.spend().spend_auth_sig().is_none()
                 && let Some(alpha) = action.spend().alpha()
@@ -121,7 +120,7 @@ pub fn spends_to_sign(pczt: &Pczt) -> Result<Vec<SpendToSign>, Box<dyn Error>> {
 /// The coordinator keeps the PCZT it was given, and puts the signatures on
 /// that one.
 pub fn for_cosigner(pczt: &Pczt) -> Result<Vec<u8>, Box<dyn Error>> {
-    let light = Redactor::new(pczt.clone())
+    let light = Redactor::new(pczt.clone())?
         .redact_ironwood_with(|mut bundle| {
             bundle.clear_zkproof();
             bundle.redact_actions(|mut action| {
@@ -148,7 +147,7 @@ pub fn apply(
     sighash: &[u8; 32],
     signatures: &[(usize, [u8; 64])],
 ) -> Result<Pczt, Box<dyn Error>> {
-    let signed = Signer::new(pczt).sign_ironwood_with(|_, bundle, _| -> Result<(), TxError> {
+    let signed = Signer::new(pczt)?.sign_ironwood_with(|_, bundle, _| -> Result<(), TxError> {
         let actions = bundle.actions_mut();
         for (index, signature) in signatures {
             let action = actions
