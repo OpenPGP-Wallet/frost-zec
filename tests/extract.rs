@@ -61,7 +61,7 @@ fn a_frost_signed_pczt_proves_and_extracts_into_a_valid_transaction() {
 
     // Prove as the wallet does (core/src/zcash_frost.rs, prove).
     let branch = BranchId::try_from(*signed.global().consensus_branch_id()).unwrap();
-    let prover = Prover::new(signed);
+    let prover = Prover::new(signed).unwrap();
     assert!(prover.requires_ironwood_proof());
     let version = zcash_primitives::transaction::components::orchard::bundle_version_for_branch(
         branch,

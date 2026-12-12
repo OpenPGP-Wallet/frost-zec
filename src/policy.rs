@@ -64,6 +64,7 @@ enum Receiver {
     P2sh([u8; 20]),
     Sapling([u8; 43]),
     Orchard([u8; 43]),
+    PqP2sh(unified::PqP2shReceiver),
     Unknown(u32, Vec<u8>),
 }
 
@@ -229,6 +230,7 @@ fn receivers(address: &str) -> Option<(NetworkType, Vec<Receiver>)> {
             unified::Receiver::P2sh(bytes) => Receiver::P2sh(bytes),
             unified::Receiver::Sapling(bytes) => Receiver::Sapling(bytes),
             unified::Receiver::Orchard(bytes) => Receiver::Orchard(bytes),
+            unified::Receiver::PqP2sh(receiver) => Receiver::PqP2sh(receiver),
             unified::Receiver::Unknown { typecode, data } => Receiver::Unknown(typecode, data),
         })
         .collect();
