@@ -200,6 +200,28 @@ zcash-devtool's main branch still pins a librustzcash revision without the
 mainnet height. After activation, build it against the 2026-10-21 releases
 (a handful of small API changes in its inspection and migration commands).
 
+## NU8
+
+NU8 (ZIP 280) activated on testnet at height 4,726,000 on 2026-12-11. Its
+mainnet height is not set yet. librustzcash still builds version 6
+transactions under NU8; they carry the NU8 consensus branch ID, 0x42E13092.
+A co-signer built before NU8 still reads a request made under NU8, then
+refuses it because it does not know that branch ID: both devices need the
+update.
+
+pczt and the wallet crates have no release that knows NU8 yet. Until they
+do, this crate builds against a single librustzcash commit
+(`[patch.crates-io]` in Cargo.toml) and cannot be published to crates.io.
+
+Two spends between two FROST groups, each from OpenPGP Wallet's coordinator
+to this tool as the co-signer over the QR protocol's messages, were mined on
+testnet on 2026-12-12:
+
+- `a631000c4ae64f9067a8c9ce38accbda8809e967b39c034b18eaffebae853256`
+  (block 4,738,622)
+- `e17190014a83376cfa2a269119f8c989b13508096f0529e071c425b0570e8d8c`
+  (block 4,738,623)
+
 ## Transactions on mainnet
 
 Three spends from the same FROST group, one for each pair of participants,
