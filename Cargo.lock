@@ -933,7 +933,7 @@ checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 [[package]]
 name = "equihash"
 version = "0.3.1"
-source = "git+https://github.com/zcash/librustzcash?rev=78a9d246a51e7ecfd53efa74400e788a3087556b#78a9d246a51e7ecfd53efa74400e788a3087556b"
+source = "git+https://github.com/zcash/librustzcash?rev=e9a721412369caeb806f36e3b77aa5a44be0a117#e9a721412369caeb806f36e3b77aa5a44be0a117"
 dependencies = [
  "blake2b_simd",
  "corez",
@@ -964,7 +964,7 @@ checksum = "0b5343afd4a8365a643ac588dab4cf234a190c7f6c88c9f6dd6ffe00837661b7"
 [[package]]
 name = "f4jumble"
 version = "0.1.2"
-source = "git+https://github.com/zcash/librustzcash?rev=78a9d246a51e7ecfd53efa74400e788a3087556b#78a9d246a51e7ecfd53efa74400e788a3087556b"
+source = "git+https://github.com/zcash/librustzcash?rev=e9a721412369caeb806f36e3b77aa5a44be0a117#e9a721412369caeb806f36e3b77aa5a44be0a117"
 dependencies = [
  "blake2b_simd",
 ]
@@ -2197,7 +2197,7 @@ checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 [[package]]
 name = "pczt"
 version = "0.10.0"
-source = "git+https://github.com/zcash/librustzcash?rev=78a9d246a51e7ecfd53efa74400e788a3087556b#78a9d246a51e7ecfd53efa74400e788a3087556b"
+source = "git+https://github.com/zcash/librustzcash?rev=e9a721412369caeb806f36e3b77aa5a44be0a117#e9a721412369caeb806f36e3b77aa5a44be0a117"
 dependencies = [
  "blake2b_simd",
  "bls12_381 0.9.0",
@@ -3459,7 +3459,7 @@ dependencies = [
 [[package]]
 name = "zcash_address"
 version = "0.15.0-pre.1"
-source = "git+https://github.com/zcash/librustzcash?rev=78a9d246a51e7ecfd53efa74400e788a3087556b#78a9d246a51e7ecfd53efa74400e788a3087556b"
+source = "git+https://github.com/zcash/librustzcash?rev=e9a721412369caeb806f36e3b77aa5a44be0a117#e9a721412369caeb806f36e3b77aa5a44be0a117"
 dependencies = [
  "bech32",
  "bs58",
@@ -3471,8 +3471,8 @@ dependencies = [
 
 [[package]]
 name = "zcash_encoding"
-version = "0.6.0-pre.0"
-source = "git+https://github.com/zcash/librustzcash?rev=78a9d246a51e7ecfd53efa74400e788a3087556b#78a9d246a51e7ecfd53efa74400e788a3087556b"
+version = "0.6.0"
+source = "git+https://github.com/zcash/librustzcash?rev=e9a721412369caeb806f36e3b77aa5a44be0a117#e9a721412369caeb806f36e3b77aa5a44be0a117"
 dependencies = [
  "corez",
  "hex",
@@ -3495,7 +3495,7 @@ dependencies = [
 [[package]]
 name = "zcash_primitives"
 version = "0.32.0-pre.1"
-source = "git+https://github.com/zcash/librustzcash?rev=78a9d246a51e7ecfd53efa74400e788a3087556b#78a9d246a51e7ecfd53efa74400e788a3087556b"
+source = "git+https://github.com/zcash/librustzcash?rev=e9a721412369caeb806f36e3b77aa5a44be0a117#e9a721412369caeb806f36e3b77aa5a44be0a117"
 dependencies = [
  "blake2b_simd",
  "corez",
@@ -3522,7 +3522,7 @@ dependencies = [
 [[package]]
 name = "zcash_protocol"
 version = "0.12.0-pre.1"
-source = "git+https://github.com/zcash/librustzcash?rev=78a9d246a51e7ecfd53efa74400e788a3087556b#78a9d246a51e7ecfd53efa74400e788a3087556b"
+source = "git+https://github.com/zcash/librustzcash?rev=e9a721412369caeb806f36e3b77aa5a44be0a117#e9a721412369caeb806f36e3b77aa5a44be0a117"
 dependencies = [
  "corez",
  "document-features",
@@ -3558,7 +3558,7 @@ dependencies = [
 [[package]]
 name = "zcash_transparent"
 version = "0.13.0-pre.1"
-source = "git+https://github.com/zcash/librustzcash?rev=78a9d246a51e7ecfd53efa74400e788a3087556b#78a9d246a51e7ecfd53efa74400e788a3087556b"
+source = "git+https://github.com/zcash/librustzcash?rev=e9a721412369caeb806f36e3b77aa5a44be0a117#e9a721412369caeb806f36e3b77aa5a44be0a117"
 dependencies = [
  "bip32",
  "corez",
@@ -3569,6 +3569,7 @@ dependencies = [
  "secp256k1",
  "sha2 0.10.9",
  "zcash_script",
+ "zpq-blake2-160",
 ]
 
 [[package]]
@@ -3630,6 +3631,15 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[package]]
+name = "zpq-blake2-160"
+version = "0.4.0-rc.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "144e6f956bcce15400f7347934868c3a1e9818408a19c442856a10b0e8ed6b18"
+dependencies = [
+ "blake2",
+]
 
 [[package]]
 name = "zune-core"
