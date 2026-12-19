@@ -1,0 +1,27 @@
+{
+  "description": "A 2-of-3 FROST group with use_qsk = true (ZIP 2005, Usage with FROST), made by DeegaLabs with the Zcash Foundation's frost-core and frost-rerandomized 3.0.0: ak is the DKG group key, nk and qsk come from a random sk, qk = H^qk(qsk), rivk_ext from qk, ak and nk. Public data from https://github.com/zcash/pqzcash/issues/49#issuecomment-7875991702. qk was published because the group was emptied; sk, qsk and the key shares were not.",
+  "transactions_testnet": [
+    {
+      "txid": "ca3758bb2d6e0c3a4a9e1a207ead2e6c0f15e961e8ec78c19644d3775ec7995a",
+      "height": 4763158,
+      "what": "funds the default address with one note"
+    },
+    {
+      "txid": "c4b8d1111ad5dc1aa4bbe882dba6e1f93a5c75ec60142b3b8bf8d3b045e6c711",
+      "height": 4763181,
+      "what": "spends that note, with change back to the group"
+    },
+    {
+      "txid": "5864901788464d724b383af5362b805ca49f516bff5584870d606ba1ace29f09",
+      "height": 4763209,
+      "what": "spends the change note"
+    }
+  ],
+  "ak": "a42a2ba9a49b16e8b46d9abd83511ba9edf853c5fe0dddb6d87ce6ac9a7ba92a",
+  "nk": "13640d1518a6ec1b3baf7a60f136a1a58cb4b1f7dc7ac60e8a3a65b6df20a523",
+  "qk": "5cbee4cb086d693fdfa5221e349b21839d006279aaab70c57dbf5832ce898bb7",
+  "rivk_ext": "403ec71db8707393ce27a5b30a56ade78c023eaad6ef1d1654b01ae5ae061824",
+  "fvk": "a42a2ba9a49b16e8b46d9abd83511ba9edf853c5fe0dddb6d87ce6ac9a7ba92a13640d1518a6ec1b3baf7a60f136a1a58cb4b1f7dc7ac60e8a3a65b6df20a523403ec71db8707393ce27a5b30a56ade78c023eaad6ef1d1654b01ae5ae061824",
+  "default_address_raw": "25bc650e166c058506fdb30a511a6230f10cf325cbb256d072091881f82946efca1a7fdc616cb58df23919",
+  "address_testnet": "utest1f66zkdq3upvgjrffcwcze2u8zy2asmg4pnnqv4eygk0u69e58xwummaud7pj8etpxyd204ec67k97ywfg7yw0hsavyntp7f6zywh34un"
+}
