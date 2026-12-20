@@ -22,18 +22,24 @@ use orchard::keys::{FullViewingKey, Scope};
 use pasta_curves::pallas;
 use zcash_address::unified::{self, Container, Encoding};
 use zcash_protocol::consensus::NetworkType;
+use zeroize::Zeroizing;
 
 const QK_CONTEXT: &str = "Zcash ZIP 2005 qk-derivation v1";
 
 /// The group's viewing keys, plus the quantum spending key.
+///
+/// `qk` and `qsk` are cleared from memory when they are dropped (ZIP 2005 asks
+/// for `qsk` to be protected like `ask`). This is best effort: the BLAKE2b and
+/// BLAKE3 states that compute them leave copies on the stack, which are not
+/// cleared.
 pub struct GroupKeys {
     /// The group's Orchard-style full viewing key.
     pub fvk: FullViewingKey,
     /// `qk`, derived from `qsk` (ZIP 2005). Secret.
-    pub qk: [u8; 32],
+    pub qk: Zeroizing<[u8; 32]>,
     /// Not used yet: the next step splits it 2-of-3 instead of keeping sk.
     #[allow(dead_code)]
-    pub qsk: [u8; 32],
+    pub qsk: Zeroizing<[u8; 32]>,
 }
 
 /// PRF^expand from the protocol specification: BLAKE2b-512 personalized with
@@ -81,8 +87,11 @@ pub fn contributory_sk(contributions: &[[u8; 32]]) -> [u8; 32] {
 /// Derives the group's keys from `sk` and the FROST group key `ak`.
 pub fn derive(sk: &[u8; 32], ak: &[u8; 32]) -> Result<GroupKeys, Box<dyn Error>> {
     let nk = to_base(&prf_expand(sk, &[&[0x07]])).to_repr();
-    let qsk: [u8; 32] = prf_expand(sk, &[&[0x0c]])[..32].try_into()?;
-    let qk = blake3::derive_key(QK_CONTEXT, &qsk);
+    // qsk is the first half of this output, which is cleared with it.
+    let expanded = Zeroizing::new(prf_expand(sk, &[&[0x0c]]));
+    let mut qsk = Zeroizing::new([0u8; 32]);
+    qsk.copy_from_slice(&expanded[..32]);
+    let qk = Zeroizing::new(blake3::derive_key(QK_CONTEXT, &qsk[..]));
     let rivk = rivk_ext(&qk, ak, &nk);
     Ok(GroupKeys {
         fvk: full_viewing_key(ak, &nk, &rivk)?,
@@ -213,10 +222,24 @@ mod tests {
         let ak: [u8; 32] = legacy[..32].try_into().unwrap();
         let keys = derive(&[7; 32], &ak).unwrap();
         assert_eq!(&keys.fvk.to_bytes()[..32], &ak);
-        assert_eq!(keys.qk, blake3::derive_key(QK_CONTEXT, &keys.qsk));
+        assert_eq!(*keys.qk, blake3::derive_key(QK_CONTEXT, &keys.qsk[..]));
         // Another sk changes nk, qsk and rivk, but not ak.
         let other = derive(&[8; 32], &ak).unwrap();
         assert_ne!(keys.fvk.to_bytes()[32..], other.fvk.to_bytes()[32..]);
+    }
+
+    /// Fails to build if `qk` or `qsk` stops being cleared on drop.
+    #[test]
+    fn qk_and_qsk_are_cleared_on_drop() {
+        fn cleared_on_drop<T: zeroize::ZeroizeOnDrop>(_: &T) {}
+        let ak: [u8; 32] =
+            FullViewingKey::from(&orchard::keys::SpendingKey::from_bytes(official_sk()).unwrap())
+                .to_bytes()[..32]
+                .try_into()
+                .unwrap();
+        let keys = derive(&[7; 32], &ak).unwrap();
+        cleared_on_drop(&keys.qk);
+        cleared_on_drop(&keys.qsk);
     }
 
     #[test]
