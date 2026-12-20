@@ -455,3 +455,24 @@ pub fn with_derivations(pczt: Pczt) -> Pczt {
     }
     updated
 }
+
+/// Rewrites a testnet seat (`qr setup`, seat.json) or group (`keygen`,
+/// data/group.json) as Mainnet, the way a release from before new Mainnet
+/// groups were refused wrote it: only the network and the encodings of the
+/// viewing key and the address differ.
+pub fn as_mainnet(file: &std::path::Path) {
+    use zcash_protocol::consensus::NetworkType;
+    let mut written: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert_eq!(written["network"], "test");
+    let (network, fvk) = frost_zec::keys::parse_ufvk(written["ufvk"].as_str().unwrap()).unwrap();
+    assert_eq!(network, NetworkType::Test);
+    written["network"] = "main".into();
+    written["ufvk"] = frost_zec::keys::ufvk(&fvk, NetworkType::Main)
+        .unwrap()
+        .into();
+    written["address"] = frost_zec::keys::address(&fvk, NetworkType::Main)
+        .unwrap()
+        .into();
+    std::fs::write(file, serde_json::to_vec_pretty(&written).unwrap()).unwrap();
+}

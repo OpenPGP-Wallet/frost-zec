@@ -41,6 +41,11 @@
 //! the --dir directory, which stand in for the encrypted QR codes of the real
 //! app. `--as N` uses participant N of the group in data/; `--vault DIR` uses a
 //! seat created with `interop dkg`.
+//!
+//! New groups are refused on Mainnet: `keygen`, `interop dkg`, `qr setup` and
+//! `qr recover` work on testnet only (see `NO_NEW_MAINNET_GROUP`). A group
+//! created before still signs, so its funds can be moved to an ordinary
+//! Ironwood address.
 
 mod qrcli;
 mod qrview;
@@ -68,6 +73,23 @@ const MIN_SIGNERS: u16 = 2;
 /// How many spends one co-signing session can cover (one nonce pair each).
 const MAX_SPENDS: usize = 4;
 const SESSION_DIR: &str = "session";
+
+/// Why a new group is refused on Mainnet. A Zcash ZIP editor recommends against
+/// any further FROST deployment: the interim post-quantum protocol is not
+/// expected to support FROST keys made with `use_qsk`, and ZEC still held by a
+/// FROST group when it activates would likely be frozen (zcash/pqzcash#49).
+const NO_NEW_MAINNET_GROUP: &str = "new FROST groups are refused on Mainnet: ZEC held by a \
+     FROST group may be frozen by Zcash's interim post-quantum protocol (zcash/pqzcash#49). Use \
+     --network test. A group created before still signs: move its funds to an ordinary Ironwood \
+     address (README, \"Moving funds out of a Mainnet group\")";
+
+/// Refuses to create a group on Mainnet ([`NO_NEW_MAINNET_GROUP`]).
+fn refuse_new_mainnet_group(network: NetworkType) -> Result<(), Box<dyn Error>> {
+    if network == NetworkType::Main {
+        return Err(NO_NEW_MAINNET_GROUP.into());
+    }
+    Ok(())
+}
 
 fn main() {
     if let Err(error) = run(std::env::args().skip(1).collect()) {
@@ -160,13 +182,14 @@ fn selftest() -> Result<(), Box<dyn Error>> {
 }
 
 fn keygen(args: &[String]) -> Result<(), Box<dyn Error>> {
+    let network_name = option(args, "--network").unwrap_or("test");
+    let network = interop::network_type(network_name)?;
+    refuse_new_mainnet_group(network)?;
     if store::exists() && !flag(args, "--force") {
         return Err(
             "keys already exist in data/ (they may hold funds); use --force to replace them".into(),
         );
     }
-    let network_name = option(args, "--network").unwrap_or("test");
-    let network = interop::network_type(network_name)?;
 
     let (key_packages, public_key_package) = dkg::run(MAX_SIGNERS, MIN_SIGNERS)?;
     let ak = signing::group_ak(&public_key_package)?;
@@ -627,6 +650,8 @@ fn cosign(args: &[String]) -> Result<(), Box<dyn Error>> {
 
 /// `interop dkg`: this member's side of a joint DKG with other software.
 fn interop_dkg(args: &[String]) -> Result<(), Box<dyn Error>> {
+    let network_name = option(args, "--network").unwrap_or("test");
+    refuse_new_mainnet_group(interop::network_type(network_name)?)?;
     let out = PathBuf::from(option(args, "--out").unwrap_or("vault"));
     if out.join("vault.json").exists() && !flag(args, "--force") {
         return Err(format!(
@@ -649,7 +674,7 @@ fn interop_dkg(args: &[String]) -> Result<(), Box<dyn Error>> {
         }
     };
     interop::dkg(
-        option(args, "--network").unwrap_or("test"),
+        network_name,
         vault_id,
         number(args, "--threshold")?.unwrap_or(2),
         number(args, "--members")?.unwrap_or(2),

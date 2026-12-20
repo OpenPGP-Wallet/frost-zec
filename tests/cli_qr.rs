@@ -94,7 +94,7 @@ fn two_processes_pair_generate_keys_and_sign() {
             "--as",
             "coordinator",
             "--network",
-            "main",
+            "test",
             "--state",
             c,
             "--via",
@@ -107,7 +107,7 @@ fn two_processes_pair_generate_keys_and_sign() {
             "--as",
             "cosigner",
             "--network",
-            "main",
+            "test",
             "--state",
             s,
             "--via",
@@ -137,6 +137,12 @@ fn two_processes_pair_generate_keys_and_sign() {
         .unwrap();
     assert!(!status.success());
     let _ = std::fs::remove_file(&ack);
+
+    // New groups are refused on Mainnet, but a Mainnet group created before
+    // still signs: from here on, both seats are Mainnet seats as an earlier
+    // release wrote them.
+    as_mainnet(&Path::new(c).join("seat.json"));
+    as_mainnet(&Path::new(s).join("seat.json"));
 
     let (_, fvk) = keys::parse_ufvk(&seat_field(Path::new(c), "ufvk")).unwrap();
     let pczt = pczt_io::serialize(build(&fvk, honest(&fvk, text_memo("rent")))).unwrap();
@@ -264,7 +270,8 @@ fn run(args: &[&str]) -> String {
 /// The coordinator is lost (spec § 7.2): a new one restores member 3 from a
 /// backup file, pairs with the co-signer, checks the old group it describes,
 /// and the two create a new account. The old account is then swept to the
-/// new one, signed by the restored member 3 and the co-signer's member 2.
+/// new one, signed by the restored member 3 and the co-signer's member 2. On
+/// testnet: a recovery creates a new group, which is refused on Mainnet.
 #[test]
 fn a_lost_coordinator_is_replaced_and_the_old_account_swept() {
     let root = std::env::temp_dir().join(format!("frost-zec-cli-recover-{}", std::process::id()));
@@ -282,7 +289,7 @@ fn a_lost_coordinator_is_replaced_and_the_old_account_swept() {
             "--as",
             "coordinator",
             "--network",
-            "main",
+            "test",
             "--state",
             &c,
             "--via",
@@ -296,7 +303,7 @@ fn a_lost_coordinator_is_replaced_and_the_old_account_swept() {
                 "--as",
                 "cosigner",
                 "--network",
-                "main",
+                "test",
                 "--state",
                 &s,
                 "--via",
@@ -310,8 +317,8 @@ fn a_lost_coordinator_is_replaced_and_the_old_account_swept() {
     let old_ufvk = seat_field(Path::new(&s), "ufvk");
     let old_pairing = seat_field(Path::new(&s), "pairing");
 
-    // On Mainnet the co-signer writes member 3 as a profile 1 file under a
-    // passphrase it generates and shows once (spec § 7.1).
+    // Without --backup-plain the co-signer writes member 3 as a profile 1 file
+    // under a passphrase it generates and shows once (spec § 7.1).
     let log = std::fs::read_to_string(root.join("cosigner-setup.log")).unwrap();
     let passphrase = log
         .lines()
@@ -343,7 +350,7 @@ fn a_lost_coordinator_is_replaced_and_the_old_account_swept() {
             "--as",
             "coordinator",
             "--network",
-            "main",
+            "test",
             "--state",
             &c2,
             "--old-state",

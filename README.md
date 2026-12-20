@@ -1,5 +1,16 @@
 # frost-zec
 
+> **Do not deploy.** A Zcash ZIP editor
+> [recommends against any further deployment of FROST](https://github.com/zcash/pqzcash/issues/49#issuecomment-7879162707).
+> The interim post-quantum protocol is not expected to support FROST keys made
+> with `use_qsk` at first. ZEC still held by a FROST group when that protocol
+> deploys, or if the Ironwood pool is frozen in an emergency, would likely be
+> frozen, while funds in ordinary Ironwood accounts would stay recoverable.
+> This repository stays available for research on testnet, and the
+> `frost-zec` tool now refuses to create a group on Mainnet. If you hold ZEC
+> in a FROST group, move it to an ordinary Ironwood address: see
+> [Moving funds out of a Mainnet group](#moving-funds-out-of-a-mainnet-group).
+
 A small prototype of FROST 2-of-3 threshold signing for shielded ZEC in the
 Ironwood pool. Three participants create a RedPallas key together with
 distributed key generation (no trusted dealer), and any two of them can
@@ -16,6 +27,26 @@ as the coordinator, with this tool as the test co-signer, and
 
 > **Prototype.** The key shares and `sk` are stored unencrypted in `data/` to
 > keep the code easy to read. Only use it with amounts you can afford to lose.
+
+## Moving funds out of a Mainnet group
+
+A group created before new ones were refused still signs. Send its whole
+balance to an ordinary (single-key) Ironwood address you control, with the
+same commands as any spend:
+
+- a group made with `keygen`: build the PCZT with zcash-devtool (see
+  [Usage](#usage)), then `sign` in one process, or `coordinate` and `cosign`
+  on two devices;
+- a vault made with `interop dkg`: `coordinate --vault` and `cosign --vault`;
+- a QR seat (`qr setup`, or this tool as the co-signer of OpenPGP Wallet's
+  FROST tab): `qr sign`;
+- after a lost device: `qr recover` is refused on Mainnet, since it creates a
+  new group. Sign the sweep with the member left and member 3 instead, from
+  the coordinator's seat or the co-signer's:
+
+  ```bash
+  cargo run -- qr sign-local --state <the seat left> --backup member3-backup.zkfrost --pczt sweep.pczt --out signed.pczt
+  ```
 
 ## How it works
 
@@ -67,7 +98,7 @@ check that the sighash matches a transaction already signed and mined.
 
 ```bash
 cargo run -- selftest                    # offline: DKG, every pair signs, a single share cannot
-cargo run -- keygen --network main       # create the group, print the viewing key and address
+cargo run -- keygen --network test       # create the group, print the viewing key and address
 cargo run -- info
 cargo run -- inspect --pczt proven.pczt  # what a PCZT does, checked as the co-signer would, without signing
 
@@ -145,7 +176,7 @@ in Zafe's key profile (identifiers derived from an identity key, `sk` agreed
 by commitment and reveal), and `--vault DIR` signs with that seat:
 
 ```bash
-cargo run -- interop dkg --network main --vault-id <16 bytes hex> --dir exchange --out vault
+cargo run -- interop dkg --network test --vault-id <16 bytes hex> --dir exchange --out vault
 cargo run -- coordinate --vault vault --dir session --pczt proven.pczt --out signed.pczt
 cargo run -- cosign --vault vault --dir session
 ```
