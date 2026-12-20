@@ -83,12 +83,18 @@ pub fn derive(sk: &[u8; 32], ak: &[u8; 32]) -> Result<GroupKeys, Box<dyn Error>>
     let nk = to_base(&prf_expand(sk, &[&[0x07]])).to_repr();
     let qsk: [u8; 32] = prf_expand(sk, &[&[0x0c]])[..32].try_into()?;
     let qk = blake3::derive_key(QK_CONTEXT, &qsk);
-    let rivk = to_scalar(&prf_expand(&qk, &[&[0x0d], ak, &nk])).to_repr();
+    let rivk = rivk_ext(&qk, ak, &nk);
     Ok(GroupKeys {
         fvk: full_viewing_key(ak, &nk, &rivk)?,
         qk,
         qsk,
     })
+}
+
+/// `rivk = ToScalar(PRF^expand_qk([0x0D] || ak || nk))` (ZIP 2005 § 4.2.3). It
+/// ties the full viewing key to `qk`, so to `qsk`.
+fn rivk_ext(qk: &[u8; 32], ak: &[u8; 32], nk: &[u8; 32]) -> [u8; 32] {
+    to_scalar(&prf_expand(qk, &[&[0x0d], ak, nk])).to_repr()
 }
 
 /// The legacy derivation of groups Zkool made before it supported ZIP 2005:
@@ -268,5 +274,41 @@ mod independent_vectors {
                 field(vector, "ufvk_testnet")
             );
         }
+    }
+
+    /// A 2-of-3 group with use_qsk = true that DeegaLabs derived with their own
+    /// code, after a DKG with the Zcash Foundation's frost-core. Its keys
+    /// received a note on testnet and spent it and its change (zcash/pqzcash#49).
+    /// There is no `sk` to start from: `qk` was published once the group was
+    /// emptied, so this checks the steps from `qk` on.
+    const TESTNET_GROUP: &str = include_str!("../tests/fixtures/deegalabs_testnet_group.json");
+
+    fn bytes32(group: &Value, name: &str) -> [u8; 32] {
+        hex::decode(field(group, name)).unwrap().try_into().unwrap()
+    }
+
+    #[test]
+    fn matches_a_testnet_group_made_with_frost_core() {
+        let group: Value = serde_json::from_str(TESTNET_GROUP).unwrap();
+        let (ak, nk, qk) = (
+            bytes32(&group, "ak"),
+            bytes32(&group, "nk"),
+            bytes32(&group, "qk"),
+        );
+        let rivk = rivk_ext(&qk, &ak, &nk);
+        assert_eq!(hex::encode(rivk), field(&group, "rivk_ext"));
+        let fvk = full_viewing_key(&ak, &nk, &rivk).unwrap();
+        assert_eq!(hex::encode(fvk.to_bytes()), field(&group, "fvk"));
+        let raw = fvk.address_at(0u32, Scope::External).to_raw_address_bytes();
+        assert_eq!(hex::encode(raw), field(&group, "default_address_raw"));
+        assert_eq!(
+            address(&fvk, NetworkType::Test).unwrap(),
+            field(&group, "address_testnet")
+        );
+
+        // One changed byte of qk gives another rivk.
+        let mut other = qk;
+        other[0] ^= 1;
+        assert_ne!(rivk_ext(&other, &ak, &nk), rivk);
     }
 }

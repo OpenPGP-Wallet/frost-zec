@@ -33,9 +33,11 @@ as the coordinator, with this tool as the test co-signer, and
    as long as `qsk` is kept. (zcash-sign, by design for now, builds its
    viewing key with a constructor that gives that path up.) There are no
    official `use_qsk` test vectors yet. The derivation matches the eight
-   independent vectors proposed by the Zafe team (frost-tools#610), and the
-   shared primitives are also tested against the official Orchard vectors and
-   against orchard's own derivation.
+   independent vectors proposed by the Zafe team (frost-tools#610). From `qk`
+   on, it also matches the public keys of a testnet group that DeegaLabs made
+   with the Zcash Foundation's frost-core, whose notes were received and spent
+   on testnet (zcash/pqzcash#49). The shared primitives are also tested
+   against the official Orchard vectors and against orchard's own derivation.
 3. **Signing** (`src/signing.rs`): re-randomized FROST (ZIP 312). Each spend
    in the PCZT carries its randomizer alpha; two signers produce shares over
    the v6 sighash, and the aggregated signature is checked with orchard's
