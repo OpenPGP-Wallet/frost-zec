@@ -142,7 +142,7 @@ pub fn sign_with_two_members(
     }
     let pczt = pczt_io::parse(pczt_bytes)?;
     let report = check::analyze(&pczt, &mine.fvk, mine.network)?;
-    let sighash = pczt_io::sighash(&pczt)?;
+    let sighash = pczt_io::sighash(&pczt, mine.network)?;
     let signers = BTreeMap::from([
         (mine.id(), mine.key_package.clone()),
         (restored.id(), restored.key_package.clone()),

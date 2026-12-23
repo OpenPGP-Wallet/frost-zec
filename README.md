@@ -235,20 +235,17 @@ mainnet height. After activation, build it against the 2026-10-21 releases
 
 ## NU8
 
-NU8 (ZIP 280) activated on testnet at height 4,726,000 on 2026-12-11. It
-activates on mainnet at height 3,685,000, expected on 2026-12-17; from that
-block on, the network accepts only NU8 transactions. librustzcash still
-builds version 6 transactions under NU8; they carry the NU8 consensus branch
-ID, 0x42E13092.
+NU8 (ZIP 280) activated on testnet at height 4,726,000 on 2026-12-11, and on
+mainnet at height 3,685,000 on 2026-12-17. Since those blocks the networks
+accept only NU8 transactions. The transactions this crate signs stay at
+version 6 under NU8; they carry the NU8 consensus branch ID, 0x42E13092.
 A co-signer built before NU8 still reads a request made under NU8, then
 refuses it because it does not know that branch ID: both devices need the
 update.
 
-pczt and the wallet crates have no release that knows NU8 yet. Until they
-do, this crate builds against a single librustzcash commit
-(`[patch.crates-io]` in Cargo.toml) and cannot be published to crates.io.
-frost-zec 0.2.2 on crates.io was built before NU8: from the mainnet height
-on, a co-signer needs a build of this repository, which keeps that commit:
+This crate builds against the NU8 releases of the Zcash libraries. frost-zec
+0.2.2 on crates.io was built before NU8: until a newer version is published
+there, a co-signer needs a build of this repository:
 
 ```
 cargo install --git https://github.com/OpenPGP-Wallet/frost-zec --locked

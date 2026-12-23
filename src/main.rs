@@ -310,7 +310,10 @@ fn inspect(args: &[String]) -> Result<(), Box<dyn Error>> {
     let pczt = pczt_io::parse(&fs::read(input)?)?;
     let report = check::analyze(&pczt, &seat.fvk, seat.network)?;
     print_report("this group", &report);
-    println!("  sighash {}", hex::encode(pczt_io::sighash(&pczt)?));
+    println!(
+        "  sighash {}",
+        hex::encode(pczt_io::sighash(&pczt, seat.network)?)
+    );
     println!(
         "  {} spend(s) waiting for a signature",
         pczt_io::spends_to_sign(&pczt)?.len()
@@ -332,9 +335,10 @@ fn sign(args: &[String]) -> Result<(), Box<dyn Error>> {
     let public_key_package = store::load_public()?;
 
     let pczt = pczt_io::parse(&fs::read(input)?)?;
-    let report = check::analyze(&pczt, &fvk, interop::network_type(&group.network)?)?;
+    let network = interop::network_type(&group.network)?;
+    let report = check::analyze(&pczt, &fvk, network)?;
     print_report("this device", &report);
-    let sighash = pczt_io::sighash(&pczt)?;
+    let sighash = pczt_io::sighash(&pczt, network)?;
     let spends = pczt_io::spends_to_sign(&pczt)?;
     let signers = store::load_signers(&signer_indices)?;
     let mut signatures = Vec::new();
@@ -368,7 +372,7 @@ fn coordinate(args: &[String]) -> Result<(), Box<dyn Error>> {
     // dApp) is not trusted to have built what the user asked for.
     let report = check::analyze(&pczt, &seat.fvk, seat.network)?;
     print_report(&seat.name, &report);
-    let sighash = pczt_io::sighash(&pczt)?;
+    let sighash = pczt_io::sighash(&pczt, seat.network)?;
     let spends = pczt_io::spends_to_sign(&pczt)?;
     if spends.len() > MAX_SPENDS {
         return Err(format!(
@@ -567,11 +571,12 @@ fn cosign(args: &[String]) -> Result<(), Box<dyn Error>> {
     };
     // The sighash and the randomizers come from the PCZT this device checked,
     // never from the coordinator's word.
-    let (sighash, spends) =
-        match pczt_io::sighash(&pczt).and_then(|h| Ok((h, pczt_io::spends_to_sign(&pczt)?))) {
-            Ok(found) => found,
-            Err(e) => return refuse(e.to_string()),
-        };
+    let (sighash, spends) = match pczt_io::sighash(&pczt, seat.network)
+        .and_then(|h| Ok((h, pczt_io::spends_to_sign(&pczt)?)))
+    {
+        Ok(found) => found,
+        Err(e) => return refuse(e.to_string()),
+    };
     if spends.len() > MAX_SPENDS || request.commitments.len() != spends.len() {
         return refuse("the number of spends and commitments do not match".into());
     }

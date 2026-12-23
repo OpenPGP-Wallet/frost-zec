@@ -407,7 +407,7 @@ fn the_address_the_user_was_given_is_shown_once_checked() {
     ] {
         let invoice = invoice_address_in(revision, &paid, NetworkType::Main);
         assert_ne!(invoice, stranger_address());
-        let shown = analyze(&named(pczt.clone(), &invoice))
+        let shown = analyze(&named(pczt.clone(), PAYMENT, &invoice))
             .unwrap()
             .lines
             .join("\n");
@@ -430,12 +430,36 @@ fn a_named_address_that_is_not_the_one_paid_is_refused() {
         NetworkType::Test,
     );
     for label in ["u1attackerlabel", "", &attacker, &other_network] {
-        let refused = analyze(&named(pczt.clone(), label)).unwrap_err();
+        let refused = analyze(&named(pczt.clone(), PAYMENT, label)).unwrap_err();
         assert!(
             refused.contains("not the one it pays"),
             "{label}: {refused}"
         );
     }
+}
+
+/// ZIP 374 has a signer check the address named on every output: the payee's,
+/// written on the change too, is refused. The change's own address is not.
+#[test]
+fn an_address_named_on_the_change_is_checked_too() {
+    let pczt = build(&group(), honest(&group(), MemoBytes::empty()));
+    let change = SPEND - PAYMENT - fee(2);
+    let payee = invoice_address(
+        &stranger().address_at(0u32, Scope::External),
+        NetworkType::Main,
+    );
+    let refused = analyze(&named(pczt.clone(), change, &payee)).unwrap_err();
+    assert!(refused.contains("not the one it pays"), "{refused}");
+
+    let own = invoice_address(
+        &group().address_at(0u32, Scope::Internal),
+        NetworkType::Main,
+    );
+    let named = named(pczt.clone(), change, &own);
+    assert_eq!(
+        analyze(&named).unwrap().lines,
+        analyze(&pczt).unwrap().lines
+    );
 }
 
 /// A dishonest builder sets the spend's randomizer to zero and `rk` to the
@@ -461,7 +485,7 @@ type Redaction = fn(&mut pczt::roles::redactor::orchard::ActionRedactor<'_>);
 fn no_single_redaction_changes_what_is_shown_and_signed() {
     let honest_pczt = build(&group(), honest(&group(), text_memo("invoice 42")));
     let honest_lines = analyze(&honest_pczt).unwrap().lines;
-    let honest_sighash = pczt_io::sighash(&honest_pczt).unwrap();
+    let honest_sighash = pczt_io::sighash(&honest_pczt, NetworkType::Main).unwrap();
     let redactions: [(&str, Redaction); 13] = [
         ("output value", |a| a.clear_output_value()),
         ("output recipient", |a| a.clear_output_recipient()),
@@ -492,7 +516,7 @@ fn no_single_redaction_changes_what_is_shown_and_signed() {
                     "action {index}, {name} removed: accepted with a different description"
                 );
                 assert_eq!(
-                    pczt_io::sighash(&redacted).ok(),
+                    pczt_io::sighash(&redacted, NetworkType::Main).ok(),
                     Some(honest_sighash),
                     "action {index}, {name} removed: accepted for a different sighash"
                 );

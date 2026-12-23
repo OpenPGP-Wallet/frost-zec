@@ -394,7 +394,7 @@ fn a_lost_coordinator_is_replaced_and_the_old_account_swept() {
     sweep.outputs[0].to = new_fvk.address_at(0u32, orchard::keys::Scope::External);
     sweep.outputs[0].value = SPEND - fee(2);
     sweep.outputs.truncate(1);
-    let pczt = pczt_io::serialize(build(&old_fvk, sweep)).unwrap();
+    let pczt = pczt_io::serialize(build(&old_fvk, on_testnet(sweep))).unwrap();
     let (input, output) = (root.join("sweep.pczt"), root.join("swept.pczt"));
     std::fs::write(&input, pczt).unwrap();
     let sign_old = |input: &Path, output: &Path, log: &Path| {
@@ -443,7 +443,7 @@ fn a_lost_coordinator_is_replaced_and_the_old_account_swept() {
     );
     std::fs::write(
         &input,
-        pczt_io::serialize(build(&old_fvk, elsewhere)).unwrap(),
+        pczt_io::serialize(build(&old_fvk, on_testnet(elsewhere))).unwrap(),
     )
     .unwrap();
     let shown = sign_old(&input, &output, &root.join("elsewhere.log"));
@@ -501,7 +501,11 @@ fn a_lost_cosigner_is_replaced_by_member_3_on_the_coordinator() {
     sweep.outputs[0].value = SPEND - fee(2);
     sweep.outputs.truncate(1);
     let input = root.join("sweep.pczt");
-    std::fs::write(&input, pczt_io::serialize(build(&fvk, sweep)).unwrap()).unwrap();
+    std::fs::write(
+        &input,
+        pczt_io::serialize(build(&fvk, on_testnet(sweep))).unwrap(),
+    )
+    .unwrap();
     let output = root.join("swept.pczt");
     run(&[
         "qr",

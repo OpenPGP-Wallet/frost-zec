@@ -362,8 +362,10 @@ Outputs:
   fills in with the payment's address, often a unified address with several
   receivers), so the user can compare it with their invoice. It is shown only
   if it is a unified address on the group's network whose Orchard receiver is
-  the one paid; a PCZT that names any other address MUST be refused. Without
-  `user_address`, the paid receiver alone is shown, as a unified address.
+  the one paid; a PCZT that names any other address MUST be refused, also when
+  it names it on an output that is not a payment, such as the change (ZIP 374).
+  Without `user_address`, the paid receiver alone is shown, as a unified
+  address.
 
 Fee and size:
 
@@ -422,8 +424,8 @@ So that an honest co-signer can accept its requests, the coordinator MUST:
 
 - encrypt every payment to the group's outgoing viewing key, and the change to
   the group's own address;
-- when it fills in `user_address`, use a unified address that holds the
-  receiver paid;
+- when it fills in `user_address`, do so on the payment's output only, with a
+  unified address that holds the receiver paid;
 - run the IO Finalizer before the request, so that dummy spends are signed and
   no dummy spending key remains;
 - keep the fee, the action count and the expiry within the bounds of § 6.1;

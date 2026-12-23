@@ -208,7 +208,8 @@ fn a_replayed_reply_is_refused_by_a_new_session() {
     let (_, cosigner) = &devices.cosigner;
     let mut rng = UnwrapErr(SysRng);
     let fvk = &coordinator.member.fvk;
-    let pczt = pczt_io::serialize(build(fvk, honest(fvk, text_memo("rent")))).unwrap();
+    let payment = on_testnet(honest(fvk, text_memo("rent")));
+    let pczt = pczt_io::serialize(build(fvk, payment)).unwrap();
 
     let (first, request, _) =
         CoordinatorSession::request(&coordinator.member, &pczt, &mut rng).unwrap();

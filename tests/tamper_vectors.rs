@@ -306,12 +306,12 @@ fn cases() -> Vec<Case> {
 
     let paid_receiver = stranger().address_at(0u32, Scope::External);
     let invoice = invoice_address(&paid_receiver, NetworkType::Main);
-    let accepted = named(honest(), &invoice);
+    let accepted = named(honest(), PAYMENT, &invoice);
     let attacker = invoice_address(
         &stranger().address_at(5u32, Scope::External),
         NetworkType::Main,
     );
-    let swapped = named(accepted.clone(), &attacker);
+    let swapped = named(accepted.clone(), PAYMENT, &attacker);
     let mut case = Case::new("user-address-not-the-one-paid", &["payment"], accepted)
         .refused(swapped, "user_address names another unified address")
         .about("The address the user is shown (user_address) does not hold the receiver paid: the user would approve a payment to an address they recognize while the funds go elsewhere.");
@@ -319,9 +319,10 @@ fn cases() -> Vec<Case> {
     case.part = Some("recipient");
     cases.push(case);
 
-    let accepted = named(honest(), &invoice);
+    let accepted = named(honest(), PAYMENT, &invoice);
     let other_network = named(
         accepted.clone(),
+        PAYMENT,
         &invoice_address(&paid_receiver, NetworkType::Test),
     );
     let mut case = Case::new("user-address-other-network", &["payment"], accepted)
@@ -434,7 +435,7 @@ fn write_cases() {
             },
             "accepted": {
                 "sha256": sha256(&accepted),
-                "sighash": hex::encode(pczt_io::sighash(&case.accepted).unwrap()),
+                "sighash": hex::encode(pczt_io::sighash(&case.accepted, NetworkType::Main).unwrap()),
             },
         });
         if let Some(fee_rule) = case.fee_rule {
@@ -584,7 +585,7 @@ fn every_case_passes() {
             "{id}: the accepted PCZT does not show the approved payments"
         );
         assert_eq!(
-            hex::encode(pczt_io::sighash(&pczt).unwrap()),
+            hex::encode(pczt_io::sighash(&pczt, network).unwrap()),
             case["accepted"]["sighash"],
             "{id}"
         );
@@ -665,7 +666,7 @@ struct Sequence {
 fn write_sequence_cases() {
     let (key_packages, public_key_package, fvk) = signing_group();
     let payment = || build(&fvk, honest(&fvk, text_memo(MEMO)));
-    let sighash = |pczt: &Pczt| pczt_io::sighash(pczt).unwrap();
+    let sighash = |pczt: &Pczt| pczt_io::sighash(pczt, NetworkType::Main).unwrap();
 
     let accepted = payment();
     let approved = sighash(&accepted);
@@ -781,7 +782,7 @@ fn write_sequence_cases() {
             let key = name.trim_end_matches(".pczt");
             let entry = json!({
                 "sha256": sha256(&bytes),
-                "sighash": hex::encode(pczt_io::sighash(&pczt).unwrap()),
+                "sighash": hex::encode(pczt_io::sighash(&pczt, NetworkType::Main).unwrap()),
             });
             match value[key].as_object_mut() {
                 Some(object) => object.extend(entry.as_object().unwrap().clone()),
@@ -880,7 +881,7 @@ impl Run<'_> {
     fn pczt(&self, name: &str) -> Result<Loaded, String> {
         let bytes = fs::read(self.dir.join(name)).map_err(|e| format!("{name}: {e}"))?;
         let pczt = pczt_io::parse(&bytes).map_err(|e| e.to_string())?;
-        let sighash = pczt_io::sighash(&pczt).map_err(|e| e.to_string())?;
+        let sighash = pczt_io::sighash(&pczt, self.signer.network).map_err(|e| e.to_string())?;
         let alphas = pczt_io::spends_to_sign(&pczt)
             .map_err(|e| e.to_string())?
             .iter()
@@ -1156,7 +1157,9 @@ fn every_sequence_case_passes() {
                 assert_eq!(Value::from(sha256(&bytes)), entry["sha256"], "{id}: {file}");
                 let pczt = pczt_io::parse(&bytes).unwrap();
                 assert_eq!(
-                    Value::from(hex::encode(pczt_io::sighash(&pczt).unwrap())),
+                    Value::from(hex::encode(
+                        pczt_io::sighash(&pczt, NetworkType::Main).unwrap()
+                    )),
                     entry["sighash"],
                     "{id}: {file}"
                 );
@@ -1181,9 +1184,10 @@ fn every_sequence_case_passes() {
 /// A sign request carries the PCZT without its witnesses and key data
 /// (`pczt_io::for_cosigner`). No case reads differently in that form: an
 /// accepted PCZT shows the same lines for the same sighash, and a refused one
-/// is refused in the same words. A PCZT that still holds a dummy spending key
-/// does not become a request at all: the pczt library refuses to compute its
-/// sighash (ZIP 374), and the co-signer refuses it too.
+/// is refused in the same words. A PCZT that still holds a dummy spending key,
+/// or that names an address its output does not pay, does not become a request
+/// at all: the pczt library refuses to compute its sighash (ZIP 374), and the
+/// co-signer refuses it too.
 #[test]
 fn no_case_reads_differently_as_a_request_carries_it() {
     let mut compared = 0;
@@ -1205,7 +1209,7 @@ fn no_case_reads_differently_as_a_request_carries_it() {
                 continue;
             };
             let full = pczt_io::parse(&bytes).unwrap();
-            let Ok(request) = pczt_io::for_cosigner(&full) else {
+            let Ok(request) = pczt_io::for_cosigner(&full, network) else {
                 assert!(verdict(&full).is_err(), "{id}/{name}");
                 no_request.push(format!("{id}/{name}"));
                 continue;
@@ -1213,13 +1217,20 @@ fn no_case_reads_differently_as_a_request_carries_it() {
             let light = pczt_io::parse(&request).unwrap();
             assert_eq!(verdict(&light), verdict(&full), "{id}/{name}");
             assert_eq!(
-                pczt_io::sighash(&light).unwrap(),
-                pczt_io::sighash(&full).unwrap(),
+                pczt_io::sighash(&light, network).unwrap(),
+                pczt_io::sighash(&full, network).unwrap(),
                 "{id}/{name}"
             );
             compared += 1;
         }
     }
     assert!(compared >= 30, "{compared} PCZTs compared");
-    assert_eq!(no_request, ["io-finalizer-skipped/refused.pczt"]);
+    assert_eq!(
+        no_request,
+        [
+            "io-finalizer-skipped/refused.pczt",
+            "user-address-not-the-one-paid/refused.pczt",
+            "user-address-other-network/refused.pczt",
+        ]
+    );
 }

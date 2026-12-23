@@ -12,10 +12,9 @@ categories = ["cryptography", "cryptography::cryptocurrencies"]
 # prototype's key storage (data/), signing sessions or local PCZT files.
 include = ["/src/**", "/tests/fixtures/**", "/docs/**", "/README.md", "/LICENSE", "/CONTRIBUTING.md"]
 
-# The NU8 versions of the Zcash libraries. Until they are released, the
-# librustzcash crates come from one commit (see [patch.crates-io] below).
-# PCZTs of v6 transactions keep the same encoding as before, so files from
-# zcash-devtool still parse here and go back to it unchanged.
+# The NU8 releases of the Zcash libraries. PCZTs of v6 transactions keep the
+# same encoding as before NU8, so files from zcash-devtool still parse here and
+# go back to it unchanged.
 [dependencies]
 argon2 = "0.5"
 base64ct = { version = "1.6", features = ["alloc"] }
@@ -27,12 +26,12 @@ ff = "0.14"
 frost-rerandomized = "=3.0.0"
 hex = "0.4"
 minicbor = { version = "2.3.1", features = ["derive", "alloc"] }
-orchard = { version = "=0.17.0-pre.0", default-features = false, features = ["std", "unstable-frost"] }
+orchard = { version = "0.17", default-features = false, features = ["std", "unstable-frost"] }
 pasta_curves = "0.6"
 # The transaction extractor is left to the tests (dev-dependencies): the library
 # never extracts a transaction, and the feature would bring the proof circuits
 # of Orchard and Sapling into every build.
-pczt = { version = "=0.10.0", features = ["signer"] }
+pczt = { version = "0.11", features = ["signer"] }
 # FROST (reddsa 0.5.2) still takes rand 0.8; the Zcash libraries take rand_core 0.10.
 rand = "0.8"
 rand10 = { package = "rand", version = "0.10", default-features = false, features = ["sys_rng"] }
@@ -42,9 +41,9 @@ serde_json = "1"
 sha2 = "0.10"
 ur = "0.5.2"
 x-wing = { version = "0.1.1", features = ["zeroize"] }
-zcash_address = "=0.15.0-pre.1"
-zcash_primitives = { version = "=0.32.0-pre.1", default-features = false }
-zcash_protocol = "=0.12.0-pre.1"
+zcash_address = "0.15.1"
+zcash_primitives = { version = "0.32.1", default-features = false }
+zcash_protocol = "0.12.1"
 zeroize = "1"
 # Only the command-line tool uses these: showing animated QR codes in the
 # terminal and passing messages through the clipboard ("cli"), and reading QR
@@ -69,10 +68,10 @@ required-features = ["cli"]
 
 [dev-dependencies]
 qrcode = { version = "0.14", default-features = false, features = ["image"] }
-pczt = { version = "=0.10.0", features = ["io-finalizer", "zcp-builder", "signer", "prover", "tx-extractor"] }
+pczt = { version = "0.11", features = ["io-finalizer", "zcp-builder", "signer", "prover", "tx-extractor"] }
 rand = "0.8"
-zcash_primitives = { version = "=0.32.0-pre.1", default-features = false, features = ["std", "non-standard-fees"] }
-zcash_protocol = "=0.12.0-pre.1"
+zcash_primitives = { version = "0.32.1", default-features = false, features = ["std", "non-standard-fees"] }
+zcash_protocol = "0.12.1"
 
 # Argon2id at the cost a backup file requires (64 MiB, 3 passes) takes
 # seconds unoptimized: the tests build it optimized.
@@ -81,18 +80,3 @@ opt-level = 3
 
 [profile.dev.package.blake2]
 opt-level = 3
-
-# NU8 (ZIP 280) is in the librustzcash main branch, but pczt and the wallet
-# crates have no release that knows it yet. All the crates of that repository
-# come from the same commit, so their types stay one. Remove this section
-# once the NU8 releases are on crates.io. The pinned commit sets the NU8
-# Mainnet activation height (3,685,000).
-[patch.crates-io]
-equihash = { git = "https://github.com/zcash/librustzcash", rev = "e9a721412369caeb806f36e3b77aa5a44be0a117" }
-f4jumble = { git = "https://github.com/zcash/librustzcash", rev = "e9a721412369caeb806f36e3b77aa5a44be0a117" }
-pczt = { git = "https://github.com/zcash/librustzcash", rev = "e9a721412369caeb806f36e3b77aa5a44be0a117" }
-zcash_address = { git = "https://github.com/zcash/librustzcash", rev = "e9a721412369caeb806f36e3b77aa5a44be0a117" }
-zcash_encoding = { git = "https://github.com/zcash/librustzcash", rev = "e9a721412369caeb806f36e3b77aa5a44be0a117" }
-zcash_primitives = { git = "https://github.com/zcash/librustzcash", rev = "e9a721412369caeb806f36e3b77aa5a44be0a117" }
-zcash_protocol = { git = "https://github.com/zcash/librustzcash", rev = "e9a721412369caeb806f36e3b77aa5a44be0a117" }
-zcash_transparent = { git = "https://github.com/zcash/librustzcash", rev = "e9a721412369caeb806f36e3b77aa5a44be0a117" }

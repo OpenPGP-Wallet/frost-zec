@@ -4,10 +4,9 @@
 mod common;
 
 use common::*;
-use frost_zec::{check, keys, pczt_io};
+use frost_zec::{check, keys};
 use orchard::keys::{FullViewingKey, Scope, SpendingKey};
 use pczt::Pczt;
-use pczt::roles::updater::Updater;
 use zcash_address::unified::{self, Encoding};
 use zcash_protocol::consensus::NetworkType;
 use zcash_protocol::memo::MemoBytes;
@@ -26,32 +25,6 @@ fn stranger_address() -> String {
         NetworkType::Main,
     )
     .unwrap()
-}
-
-/// Writes `address` as the `user_address` of every output.
-fn named(pczt: Pczt, address: &str) -> Pczt {
-    let mut count = 0;
-    pczt::roles::low_level_signer::Signer::new(pczt.clone())
-        .unwrap()
-        .sign_ironwood_with(|_, bundle, _| -> Result<(), pczt_io::TxError> {
-            count = bundle.actions().len();
-            Ok(())
-        })
-        .unwrap();
-    let mut labelled = pczt;
-    for index in 0..count {
-        labelled = Updater::new(labelled)
-            .unwrap()
-            .update_ironwood_with(|mut bundle| {
-                bundle.update_action_with(index, |mut action| {
-                    action.set_output_user_address(address.into());
-                    Ok(())
-                })
-            })
-            .unwrap()
-            .finish();
-    }
-    labelled
 }
 
 #[test]
@@ -80,7 +53,8 @@ fn the_paid_receiver_is_reported_not_the_named_address() {
     let full = unified::Address::try_from_items(unified::Revision::R0, items)
         .unwrap()
         .encode(&NetworkType::Main);
-    let pczt = named(build(&group(), honest(&group(), MemoBytes::empty())), &full);
+    let pczt = build(&group(), honest(&group(), MemoBytes::empty()));
+    let pczt = named(pczt, PAYMENT, &full);
 
     let report = analyze(&pczt);
     assert!(

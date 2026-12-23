@@ -12,6 +12,7 @@ use pczt::Pczt;
 use pczt::roles::low_level_signer::{OrchardParseError, Signer};
 use pczt::roles::redactor::Redactor;
 use zcash_primitives::transaction::TxVersion;
+use zcash_protocol::consensus::NetworkType;
 
 /// Errors raised inside the low-level signer callbacks.
 #[derive(Debug)]
@@ -64,7 +65,11 @@ pub fn serialize(pczt: Pczt) -> Result<Vec<u8>, Box<dyn Error>> {
 /// The sighash every spend authorization signature commits to. Only v6
 /// transactions are accepted: a v5 sighash over a v6 transaction would sign
 /// fine here and only fail at broadcast (see zcash-sign, frost-tools#593).
-pub fn sighash(pczt: &Pczt) -> Result<[u8; 32], Box<dyn Error>> {
+///
+/// `network` is the network of the signer's keys: the pczt library refuses a
+/// PCZT made for another one, or one whose `user_address` does not hold the
+/// receiver paid (ZIP 374).
+pub fn sighash(pczt: &Pczt, network: NetworkType) -> Result<[u8; 32], Box<dyn Error>> {
     let tx_data = pczt
         .clone()
         .into_effects()
@@ -74,7 +79,7 @@ pub fn sighash(pczt: &Pczt) -> Result<[u8; 32], Box<dyn Error>> {
     }
     // The digest shared by every shielded spend of a v5 or v6 transaction
     // (ZIP 244), as the pczt Signer role computes it.
-    pczt::roles::signer::Signer::new(pczt.clone())
+    pczt::roles::signer::Signer::new(pczt.clone(), network)
         .and_then(|signer| signer.shielded_sighash())
         .map_err(|e| format!("cannot compute the sighash of this transaction: {e:?}").into())
 }
@@ -119,7 +124,7 @@ pub fn spends_to_sign(pczt: &Pczt) -> Result<Vec<SpendToSign>, Box<dyn Error>> {
 ///
 /// The coordinator keeps the PCZT it was given, and puts the signatures on
 /// that one.
-pub fn for_cosigner(pczt: &Pczt) -> Result<Vec<u8>, Box<dyn Error>> {
+pub fn for_cosigner(pczt: &Pczt, network: NetworkType) -> Result<Vec<u8>, Box<dyn Error>> {
     let light = Redactor::new(pczt.clone())?
         .redact_ironwood_with(|mut bundle| {
             bundle.clear_zkproof();
@@ -134,7 +139,7 @@ pub fn for_cosigner(pczt: &Pczt) -> Result<Vec<u8>, Box<dyn Error>> {
     // Nothing taken out is part of what is signed. Should that ever change,
     // the session must stop here, not after the user approved on the other
     // device.
-    if sighash(&light)? != sighash(pczt)? {
+    if sighash(&light, network)? != sighash(pczt, network)? {
         return Err("the PCZT prepared for the co-signer is no longer the same transaction".into());
     }
     serialize(light)
@@ -179,7 +184,7 @@ mod tests {
     fn sighash_matches_the_signed_testnet_transaction() {
         let pczt = parse(IRONWOOD_V6).unwrap();
         assert_eq!(
-            hex::encode(sighash(&pczt).unwrap()),
+            hex::encode(sighash(&pczt, NetworkType::Test).unwrap()),
             "7d48149e6ae74a301bc74c7e1a5af48c52c0d20550a086899db07555e73f53a5"
         );
     }
@@ -209,11 +214,11 @@ mod tests {
     fn a_cosigner_gets_the_same_transaction_without_proof_or_witness() {
         let full = parse(IRONWOOD_V6).unwrap();
         assert_eq!(proof_and_witnesses(&full), (true, 5));
-        let bytes = for_cosigner(&full).unwrap();
+        let bytes = for_cosigner(&full, NetworkType::Test).unwrap();
         let light = parse(&bytes).unwrap();
         assert_eq!(proof_and_witnesses(&light), (false, 0));
         assert_eq!(
-            hex::encode(sighash(&light).unwrap()),
+            hex::encode(sighash(&light, NetworkType::Test).unwrap()),
             "7d48149e6ae74a301bc74c7e1a5af48c52c0d20550a086899db07555e73f53a5"
         );
         assert_eq!(spends_to_sign(&light).unwrap().len(), 1);
