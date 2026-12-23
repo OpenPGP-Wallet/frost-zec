@@ -10,8 +10,13 @@
 //!   qr recover --as coordinator --state NEW --old-state OLD --backup FILE
 //!              [--passphrase-file FILE] [--network main|test] [--via DIR|qr|clipboard] [--yes]
 //!   qr sign-local --state DIR --backup FILE [--passphrase-file FILE] --pczt IN --out OUT [--yes]
-//!              the co-signer is lost: sign the sweep with this member and member 3
+//!              a device is lost: sign the sweep with the member left and member 3
 //!   qr info [--state DIR]
+//!
+//! `qr setup` and `qr recover` create a new group, so they are refused on
+//! Mainnet (README, "Do not deploy"). A Mainnet seat created before still signs
+//! with `qr sign`; after a lost device, `qr sign-local` sweeps it to an ordinary
+//! Ironwood address, from the coordinator's seat or the co-signer's.
 //!
 //! With `--via qr`, every message is shown as an animated QR code and the
 //! answer is read with the webcam (build with `--features camera`). With
@@ -49,7 +54,7 @@ use reddsa::frost::redpallas::keys::{KeyPackage, PublicKeyPackage};
 use serde::{Deserialize, Serialize};
 use zcash_protocol::consensus::NetworkType;
 
-use super::{flag, option, print_report, qrview};
+use super::{flag, option, print_report, qrview, refuse_new_mainnet_group};
 
 const SEAT_FILE: &str = "seat.json";
 /// A mismatch ends the pairing: each new attempt would be a new guess for
@@ -57,6 +62,12 @@ const SEAT_FILE: &str = "seat.json";
 const CODES_DIFFER: &str = "pairing cancelled: the codes differ. Another device may be reading or \
      changing the messages between these two: find out why before you start a new setup";
 const DKG_SESSION: &[u8] = b"dkg";
+/// A recovery creates a new group to sweep the old one into, which is refused
+/// on Mainnet like any new group.
+const NO_MAINNET_RECOVERY: &str = "a recovery creates a new FROST group, and new groups are \
+     refused on Mainnet (README, \"Do not deploy\"). Sweep the old account to an ordinary \
+     Ironwood address instead: `qr sign-local --state <the seat left> --backup <member 3>` signs \
+     it with the member left and member 3";
 
 const PAIR_INIT: &str = "1-pair-init.ur";
 const PAIR_RESPONSE: &str = "2-pair-response.ur";
@@ -465,7 +476,8 @@ fn read_passphrase(args: &[String]) -> Result<zeroize::Zeroizing<String>, Box<dy
 /// new coordinator restores member 3 against it, and the two create a new
 /// account. The old account is then swept with `qr sign`: the coordinator
 /// with the restored member 3 in --old-state, the co-signer with its old seat,
-/// which now holds the new pairing.
+/// which now holds the new pairing. Refused on Mainnet ([`NO_MAINNET_RECOVERY`]),
+/// before the backup is read.
 fn recover(args: &[String]) -> Result<(), Box<dyn Error>> {
     let role = option(args, "--as").ok_or("--as coordinator|cosigner is required")?;
     let old_state = PathBuf::from(
@@ -477,9 +489,11 @@ fn recover(args: &[String]) -> Result<(), Box<dyn Error>> {
             if old.role != "cosigner" {
                 return Err(format!("{} is not a co-signer's seat", old_state.display()).into());
             }
+            refuse_mainnet_recovery(&old.network)?;
             Recovery::Cosigner { old_state, old }
         }
         "coordinator" => {
+            refuse_mainnet_recovery(option(args, "--network").unwrap_or("test"))?;
             if old_state.join(SEAT_FILE).exists() {
                 return Err(format!(
                     "{} already holds a seat: give --old-state a new folder for the restored member 3",
@@ -497,6 +511,13 @@ fn recover(args: &[String]) -> Result<(), Box<dyn Error>> {
         _ => return Err("--as must be coordinator or cosigner".into()),
     };
     setup_flow(args, Some(recovery))
+}
+
+fn refuse_mainnet_recovery(network_name: &str) -> Result<(), Box<dyn Error>> {
+    if interop::network_type(network_name)? == NetworkType::Main {
+        return Err(NO_MAINNET_RECOVERY.into());
+    }
+    Ok(())
 }
 
 /// Member 3's backup string from --backup: the string itself, or a backup
@@ -522,8 +543,11 @@ fn read_backup(
     Ok((contents.backup.clone(), Some(ufvk)))
 }
 
-/// The co-signer is lost (spec § 7.2): this coordinator restores member 3,
-/// checked against the group in its own seat, and signs the sweep with both.
+/// A device is lost (spec § 7.2): the member left restores member 3, checked
+/// against the group in its own seat, and signs the sweep with both. The seat
+/// can be the coordinator's (the co-signer is lost) or the co-signer's (the
+/// coordinator is lost). On Mainnet, where `qr recover` is refused, this is how
+/// a group is emptied after a loss.
 fn sign_local(args: &[String]) -> Result<(), Box<dyn Error>> {
     let seat = Seat::load(&state_dir(args))?;
     let mine = seat.member()?;
@@ -537,7 +561,10 @@ fn sign_local(args: &[String]) -> Result<(), Box<dyn Error>> {
     let output = option(args, "--out").ok_or("--out OUT is required")?;
     let (signed, report) =
         recovery::sign_with_two_members(&fs::read(input)?, &mine, &restored.member)?;
-    print_report("this device, members 1 and 3", &report);
+    print_report(
+        &format!("this device, members {} and 3", seat.member),
+        &report,
+    );
     if !ask("  Sign this with both members?", flag(args, "--yes"))? {
         return Err("not signed".into());
     }
@@ -559,6 +586,7 @@ fn setup_flow(args: &[String], recovery: Option<Recovery>) -> Result<(), Box<dyn
     if flag(args, "--backup-plain") && network == NetworkType::Main {
         return Err("--backup-plain writes member 3 unencrypted: test networks only".into());
     }
+    refuse_new_mainnet_group(network)?;
     let state = state_dir(args);
     if state.join(SEAT_FILE).exists() {
         return Err(format!(

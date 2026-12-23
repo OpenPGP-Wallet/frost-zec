@@ -14,6 +14,12 @@ for ZCG grant #490, Milestone 1.
 > This is an unaudited prototype. Use testnet coins, or a few cents of ZEC on
 > Mainnet, nothing more.
 
+> **Testnet only for new accounts.** A Zcash ZIP editor recommends against any
+> further deployment of FROST (see the README, "Do not deploy"), so the
+> co-signer now refuses to create an account on Mainnet, or to recover one.
+> A Mainnet account created before still signs: move its funds to an ordinary
+> Ironwood address (README, "Moving funds out of a Mainnet group").
+
 ## What you need
 
 - OpenPGP Wallet 2.17.0 or later, with a wallet created
@@ -57,8 +63,8 @@ files" further down.
 
 ## 1. Create the account
 
-1. **Co-signer:** start it for the network of the account (`--network main`
-   for Mainnet):
+1. **Co-signer:** start it for the network of the account (testnet only, see
+   the note at the top):
 
    ```bash
    frost-zec qr setup --as cosigner --network test --state my-cosigner --via clipboard
@@ -182,6 +188,14 @@ The wallet holds one FROST account per network. To run the guide again:
 
 The protocol never repairs an account: the two remaining members create a new
 one and move the funds to it (spec § 7.2). With the test co-signer:
+
+> **On Mainnet,** creating the new account is refused like any new account.
+> Sign a sweep to an ordinary Ironwood address with the member left and
+> member 3 instead. When the wallet's computer is lost, the member left is
+> the co-signer:
+> `frost-zec qr sign-local --state my-cosigner --backup member3.zkfrost --pczt sweep.pczt --out signed.pczt`.
+> zcash-devtool builds the sweep from the account's viewing key, which
+> `frost-zec qr info --state my-cosigner` shows (README, "Usage").
 
 - **The wallet's computer is lost:** on the new computer, OpenPGP Wallet
   2.18.0 or later restores member 3 and pairs with the co-signer, which

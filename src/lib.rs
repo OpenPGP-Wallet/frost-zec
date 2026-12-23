@@ -8,6 +8,16 @@
 //!
 //! Status: prototype, not audited. Use small test amounts only.
 //!
+//! **Do not deploy.** A Zcash ZIP editor recommends against any further FROST
+//! deployment ([zcash/pqzcash#49]): the interim post-quantum protocol is not
+//! expected to support FROST keys made with `use_qsk`, and ZEC still held by a
+//! FROST group when it activates would likely be frozen. Use this crate on
+//! testnet, for research. The `frost-zec` tool refuses to create a group on
+//! Mainnet; a group created before still signs, so its funds can be moved to
+//! an ordinary Ironwood address.
+//!
+//! [zcash/pqzcash#49]: https://github.com/zcash/pqzcash/issues/49#issuecomment-7879162707
+//!
 //! # Example: pairing two devices
 //!
 //! The coordinator shows pair-init, the co-signer answers, and both devices

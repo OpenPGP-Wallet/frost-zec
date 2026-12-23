@@ -45,7 +45,8 @@ fn outcomes(children: Vec<Child>) -> Vec<bool> {
         .collect()
 }
 
-/// A fresh folder with a mainnet group from `keygen`, and the group's viewing key.
+/// A fresh folder with a mainnet group as `keygen` wrote it before new Mainnet
+/// groups were refused, and the group's viewing key.
 fn group(name: &str) -> (std::path::PathBuf, orchard::keys::FullViewingKey) {
     let root = std::env::temp_dir().join(format!("frost-zec-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -53,11 +54,12 @@ fn group(name: &str) -> (std::path::PathBuf, orchard::keys::FullViewingKey) {
     assert_eq!(
         outcomes(vec![frost_zec(
             &root,
-            &["keygen", "--network", "main"],
+            &["keygen", "--network", "test"],
             Stdio::null()
         )]),
         vec![true]
     );
+    as_mainnet(&root.join("data/group.json"));
     let group: serde_json::Value =
         serde_json::from_slice(&std::fs::read(root.join("data/group.json")).unwrap()).unwrap();
     let (_, fvk) = keys::parse_ufvk(group["ufvk"].as_str().unwrap()).unwrap();
