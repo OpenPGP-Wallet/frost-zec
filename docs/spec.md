@@ -562,6 +562,18 @@ viewing key that agree with the string but belong to no funded account.
 Nothing is lost then (the sweep finds no notes and the old account is
 untouched), but the recovery stalls. Profile 1 removes that case.
 
+**Draft addition, not part of v1.3.** A wallet can also keep the coordinator's
+own member 1 in a version 2 backup file (`docs/backup-format.md`, a draft that
+can still change), which the wallet's seed opens. A new coordinator that has
+that seed MAY then restore member 1 in place of member 3
+(`recovery::restore_member_v2`). The rule above still holds: the old account is
+swept and never used again. The payload gives the viewing key, so the check a
+profile 1 file allows is always made: that viewing key MUST equal the one in
+group-info. The payload MUST record the ZIP 2005 derivation, the member MUST be
+member 1 or 3, and its share, threshold and group size MUST match the public
+key package. Nothing changes for the co-signer: it answers the sweep's request
+for whichever member of the old group the coordinator restored.
+
 Once the new account is acknowledged (§ 4.1):
 
 - the co-signer gives its member of the old account the new pairing and MUST
