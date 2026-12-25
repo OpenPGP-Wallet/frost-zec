@@ -87,15 +87,15 @@ unit tests included:
 | `src/check.rs` | 976 | Signer checks on a PCZT, and what is shown |
 | `src/signing.rs` | 123 | Re-randomized FROST shares, aggregation, verification |
 | `src/pczt_io.rs` | 212 | Sighash, spends to sign, signature insertion |
-| `src/keys.rs` | 305 | ZIP 2005 key derivation (`use_qsk`) |
+| `src/keys.rs` | 304 | ZIP 2005 key derivation (`use_qsk`) |
 | `src/dkg.rs` | 84 | DKG wrapper over `reddsa` |
-| `src/backup.rs` | 605 | Member backup strings (zcash/zips#1432) |
+| `src/backup.rs` | 606 | Member backup strings (zcash/zips#1432) |
 | `src/recovery.rs` | 204 | Recovery: the old group's description, member 3 restored and checked, the sweep with two members |
 | `src/profiles.rs` | 693 | Backup profiles: passphrase-encrypted file (Argon2id, XChaCha20-Poly1305), 51 words |
 | `src/policy.rs` | 232 | Optional standing policy of an unattended co-signer: cap per transaction, fee cap, allow-list |
 
 The test co-signer, for its input handling only (invariant 5): `src/qrcli.rs`,
-`src/camera.rs`, `src/session.rs`, `src/qrview.rs` (about 1,590 lines).
+`src/camera.rs`, `src/session.rs`, `src/qrview.rs` (about 1,600 lines).
 
 **OpenPGP Wallet** (https://github.com/OpenPGP-Wallet/openpgp-wallet), `master`
 at the commit given with the audit request:
@@ -106,7 +106,7 @@ at the commit given with the audit request:
 | `app/src-tauri/src/frost.rs` | 828 | Commands the web frontend calls, state between steps, native confirmations |
 | `app/src/main.js`, FROST section | about 690 | Screens; how backend text and SVG are displayed |
 
-In total about 10,200 lines of protocol and wallet code and 1,590 lines of test
+In total about 10,200 lines of protocol and wallet code and 1,600 lines of test
 co-signer input handling, plus about 5,000 lines of integration tests and the
 shared tamper cases of `vectors/tamper/`, which show the intended behaviour.
 (Counted on 2026-12-25, frost-zec 0.3.0 and OpenPGP Wallet 2.22.0; the audit
