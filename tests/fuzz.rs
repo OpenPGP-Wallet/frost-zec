@@ -269,7 +269,7 @@ fn every_decoder_survives_mutated_input() {
             6 => {
                 if let Ok(pczt) = pczt_io::parse(&input) {
                     let _ = check::analyze(&pczt, &members[0].fvk, NetworkType::Main);
-                    let _ = pczt_io::sighash(&pczt);
+                    let _ = pczt_io::sighash(&pczt, NetworkType::Main);
                     let _ = pczt_io::spends_to_sign(&pczt);
                 }
             }

@@ -54,7 +54,7 @@ use reddsa::frost::redpallas::keys::{KeyPackage, PublicKeyPackage};
 use serde::{Deserialize, Serialize};
 use zcash_protocol::consensus::NetworkType;
 
-use super::{flag, option, print_report, qrview, refuse_new_mainnet_group};
+use super::{flag, option, print_report, qrview, refuse_new_mainnet_group, warn_mainnet_group};
 
 const SEAT_FILE: &str = "seat.json";
 /// A mismatch ends the pairing: each new attempt would be a new guess for
@@ -564,6 +564,7 @@ fn sign_local(args: &[String]) -> Result<(), Box<dyn Error>> {
     print_report(
         &format!("this device, members {} and 3", seat.member),
         &report,
+        mine.network,
     );
     if !ask("  Sign this with both members?", flag(args, "--yes"))? {
         return Err("not signed".into());
@@ -858,6 +859,9 @@ fn print_seat(seat: &Seat) {
     println!("  network:     {}", seat.network);
     println!("  viewing key: {}", seat.ufvk);
     println!("  address:     {}", seat.address);
+    if let Ok(network) = interop::network_type(&seat.network) {
+        warn_mainnet_group(network);
+    }
 }
 
 /// The co-signer's acknowledgement again, from its seat, for a coordinator
@@ -916,7 +920,7 @@ fn sign(args: &[String]) -> Result<(), Box<dyn Error>> {
             } else {
                 match cosigning::review(&member, &request) {
                     Ok(pending) => {
-                        print_report("co-signer", pending.report());
+                        print_report("co-signer", pending.report(), member.network);
                         if let Some(new_account) = &seat.sweep_to {
                             print_sweep_check(pending.report(), new_account, member.network);
                         }
@@ -957,7 +961,7 @@ fn sign(args: &[String]) -> Result<(), Box<dyn Error>> {
             println!("[coordinator] signing session");
             let (coordinating, request, report) =
                 CoordinatorSession::request(&member, &pczt, &mut rng)?;
-            print_report("coordinator", &report);
+            print_report("coordinator", &report, member.network);
             carrier.send(
                 SIGN_REQUEST,
                 &[Message::seal(

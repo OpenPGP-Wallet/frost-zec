@@ -21,13 +21,16 @@ use rand10::rand_core::UnwrapErr;
 use rand10::rngs::SysRng;
 use zcash_primitives::transaction::builder::{BuildConfig, Builder, BundlePadding};
 use zcash_primitives::transaction::fees::{fixed, zip317};
-use zcash_protocol::consensus::MainNetwork;
+use zcash_protocol::consensus::Network;
 use zcash_protocol::memo::MemoBytes;
 use zcash_protocol::value::Zatoshis;
 
 /// A height after NU7 activation on Mainnet, so the builder makes a v6
 /// transaction with an Ironwood bundle.
 pub const HEIGHT: u32 = 3_550_000;
+/// A testnet height with an Ironwood pool too (NU6.3) and [`HEIGHT`]'s fees: ZIP 2009
+/// lowers them at 4,465,026.
+pub const TESTNET_HEIGHT: u32 = 4_200_000;
 /// ZIP 317 marginal fee per logical action, with a grace of two actions.
 pub const MARGINAL_FEE: u64 = 5_000;
 pub const SPEND: u64 = 1_000_000;
@@ -70,6 +73,9 @@ pub struct Tx {
     pub second_spend: Option<u64>,
     /// The height the transaction targets, instead of [`HEIGHT`].
     pub height: Option<u32>,
+    /// The network it is made for: the library refuses to sign it with keys of the
+    /// other one.
+    pub network: Network,
 }
 
 pub fn fee(logical_actions: u64) -> u64 {
@@ -140,7 +146,7 @@ pub fn build(group: &FullViewingKey, tx: Tx) -> Pczt {
         }
     };
     let mut builder = Builder::new(
-        MainNetwork,
+        tx.network,
         tx.height.unwrap_or(HEIGHT).into(),
         BuildConfig::Standard {
             sapling_anchor: None,
@@ -240,6 +246,16 @@ pub fn honest(group: &FullViewingKey, memo: MemoBytes) -> Tx {
         expiry: None,
         second_spend: None,
         height: None,
+        network: Network::MainNetwork,
+    }
+}
+
+/// The same transaction made for testnet.
+pub fn on_testnet(tx: Tx) -> Tx {
+    Tx {
+        height: Some(TESTNET_HEIGHT),
+        network: Network::TestNetwork,
+        ..tx
     }
 }
 
@@ -373,24 +389,32 @@ pub fn invoice_address(
     invoice_address_in(zcash_address::unified::Revision::R0, orchard, network)
 }
 
-/// Writes `address` as the `user_address` of every output, as
-/// zcash_client_backend does for a payment's output.
-pub fn named(pczt: Pczt, address: &str) -> Pczt {
-    let count = action_count(&pczt);
-    let mut labelled = pczt;
-    for index in 0..count {
-        labelled = pczt::roles::updater::Updater::new(labelled)
-            .unwrap()
-            .update_ironwood_with(|mut bundle| {
-                bundle.update_action_with(index, |mut action| {
-                    action.set_output_user_address(address.into());
-                    Ok(())
-                })
+/// Writes `address` as the `user_address` of the output worth `value`.
+/// zcash_client_backend does so for a payment's output and no other: ZIP 374
+/// has a signer refuse an address that does not hold its output's receiver.
+pub fn named(pczt: Pczt, value: u64, address: &str) -> Pczt {
+    let mut found = None;
+    pczt::roles::low_level_signer::Signer::new(pczt.clone())
+        .unwrap()
+        .sign_ironwood_with(|_, bundle, _| -> Result<(), pczt_io::TxError> {
+            found = bundle
+                .actions()
+                .iter()
+                .position(|action| action.output().value().map(|v| v.inner()) == Some(value));
+            Ok(())
+        })
+        .unwrap();
+    let index = found.expect("an output with this value");
+    pczt::roles::updater::Updater::new(pczt)
+        .unwrap()
+        .update_ironwood_with(|mut bundle| {
+            bundle.update_action_with(index, |mut action| {
+                action.set_output_user_address(address.into());
+                Ok(())
             })
-            .unwrap()
-            .finish();
-    }
-    labelled
+        })
+        .unwrap()
+        .finish()
 }
 
 // What a sign request leaves out of a PCZT.

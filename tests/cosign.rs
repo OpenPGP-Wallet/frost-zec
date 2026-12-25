@@ -316,8 +316,8 @@ fn the_request_leaves_out_what_a_cosigner_has_no_use_for() {
         let sent = pczt_io::parse(&request.pczt).unwrap();
         assert_eq!(extras(&sent), Extras::default());
         assert_eq!(
-            pczt_io::sighash(&sent).unwrap(),
-            pczt_io::sighash(&full).unwrap()
+            pczt_io::sighash(&sent, members[0].network).unwrap(),
+            pczt_io::sighash(&full, members[0].network).unwrap()
         );
         assert!(
             request.pczt.len() * 3 < pczt.len() * 2,

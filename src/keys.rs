@@ -11,9 +11,9 @@
 //! rivk = ToScalar(PRF^expand_qk([0x0D] || ak || nk))
 //! ```
 //!
-//! Notes received by these keys keep the quantum recovery path of ZIP 2005, as
-//! long as qsk is kept. zcash-sign instead builds the full viewing key with a
-//! constructor that gives that path up.
+//! ZIP 2005 meant this derivation to keep a FROST group's notes recoverable once
+//! elliptic curves are broken. That is no longer planned, with or without
+//! `use_qsk` (README, "Do not deploy").
 
 use std::error::Error;
 
@@ -37,7 +37,7 @@ pub struct GroupKeys {
     pub fvk: FullViewingKey,
     /// `qk`, derived from `qsk` (ZIP 2005). Secret.
     pub qk: Zeroizing<[u8; 32]>,
-    /// Not used yet: the next step splits it 2-of-3 instead of keeping sk.
+    /// `qsk` (ZIP 2005). Secret. Not used by this crate.
     #[allow(dead_code)]
     pub qsk: Zeroizing<[u8; 32]>,
 }
@@ -107,9 +107,8 @@ fn rivk_ext(qk: &[u8; 32], ak: &[u8; 32], nk: &[u8; 32]) -> [u8; 32] {
 }
 
 /// The legacy derivation of groups Zkool made before it supported ZIP 2005:
-/// nk = H^nk(sk) and rivk = H^rivk(sk), with the group key as ak. Notes
-/// received by these keys are not quantum recoverable. Only used to restore
-/// such a group's backups.
+/// nk = H^nk(sk) and rivk = H^rivk(sk), with the group key as ak. Only used to
+/// restore such a group's backups.
 pub fn derive_legacy(sk: &[u8; 32], ak: &[u8; 32]) -> Result<FullViewingKey, Box<dyn Error>> {
     let nk = to_base(&prf_expand(sk, &[&[0x07]])).to_repr();
     let rivk = to_scalar(&prf_expand(sk, &[&[0x08]])).to_repr();

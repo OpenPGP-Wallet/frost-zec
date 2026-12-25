@@ -61,18 +61,18 @@ const GRACE_ACTIONS: usize = 2;
 /// this computer's clock, the co-signer bounds the current height from above.
 ///
 /// The target spacing is 25 seconds since NU7 (ZIP 218). Mainnet keeps to it
-/// (25.0 s on average from 2026-11-25 to 2026-12-05), so 20 s leaves room. Testnet
-/// has run faster (about 18 s on 2026-11-12; 23.2 s on average from then to
-/// 2026-12-05), so it is counted at 10 s.
+/// (25.0 s on average from 2026-12-05 to 2026-12-25), so 20 s leaves room. Testnet
+/// has run faster (about 18 s on 2026-11-12; 20.4 s on average from 2026-12-05 to
+/// 2026-12-25), so it is counted at 10 s.
 ///
 /// The bound loosens as a checkpoint ages: every day adds the blocks of a fifth
 /// of a day on Mainnet, and about half a day on testnet, to how far an expiry
 /// may lie. Refresh both at each release (CONTRIBUTING.md).
 const CHECKPOINTS: [(NetworkType, u32, u64, u64); 2] = [
-    // 2026-12-05 00:24:01 UTC
-    (NetworkType::Main, 3_643_100, 1_796_430_241, 20),
-    // 2026-12-05 00:00:04 UTC
-    (NetworkType::Test, 4_696_000, 1_796_428_804, 10),
+    // 2026-12-25 16:59:28 UTC
+    (NetworkType::Main, 3_714_600, 1_798_217_968, 20),
+    // 2026-12-25 15:47:58 UTC
+    (NetworkType::Test, 4_783_600, 1_798_213_678, 10),
 ];
 
 /// The target spacing since NU7, to say roughly when the expiry falls. Shown on
@@ -175,8 +175,7 @@ fn add(total: &mut u64, value: u64) -> Result<(), TxError> {
 fn check_spend_structure(
     index: usize,
     spend: &orchard::pczt::Spend,
-    anchor: &Anchor,
-    anchor_deferred: bool,
+    anchor: &Option<Anchor>,
 ) -> Result<(), TxError> {
     if spend.dummy_sk().is_some() {
         return Err(TxError::Refused(format!(
@@ -184,7 +183,7 @@ fn check_spend_structure(
         )));
     }
     let value = spend.value().map(|v| v.inner()).unwrap_or_default();
-    let (false, Some(witness), true) = (anchor_deferred, spend.witness(), value > 0) else {
+    let (Some(anchor), Some(witness), true) = (anchor, spend.witness(), value > 0) else {
         return Ok(());
     };
     let incomplete = || TxError::Refused(format!("action {index}: incomplete spent note"));
@@ -230,7 +229,7 @@ fn check_randomizer(
     Ok(())
 }
 
-/// The address a payment is shown with.
+/// The address an output is named with, checked, as a payment is shown with it.
 ///
 /// A PCZT may name the address the user was given (`user_address`, ZIP 374):
 /// zcash_client_backend writes the payment's address there, usually a unified
@@ -238,25 +237,22 @@ fn check_randomizer(
 /// with their invoice, so it is shown, once checked: it must be a unified
 /// address on this network, and its Orchard receiver (the one Ironwood notes
 /// go to) must be the one paid. Any other value is refused, not ignored: a
-/// coordinator that names one address and pays another is not honest. Without
-/// it, the paid receiver alone is shown, as a unified address.
-fn payment_address(
+/// coordinator that names one address and pays another is not honest. ZIP 374
+/// asks this of every output that has one, so the change and the padding are
+/// checked too, though nothing shows theirs.
+fn named_address(
     index: usize,
-    named: Option<&str>,
-    recipient: &orchard::Address,
+    named: &str,
+    recipient: Option<&orchard::Address>,
     network: NetworkType,
 ) -> Result<String, TxError> {
-    let Some(named) = named else {
-        return keys::encode_address(recipient, network)
-            .map_err(|e| TxError::Refused(e.to_string()));
-    };
     let not_paid = || {
         TxError::Refused(format!(
             "action {index}: the address the transaction names is not the one it pays"
         ))
     };
     let (named_network, _, address) = unified::Address::decode(named).map_err(|_| not_paid())?;
-    let paid = recipient.to_raw_address_bytes();
+    let paid = recipient.ok_or_else(not_paid)?.to_raw_address_bytes();
     let pays_it = address
         .items()
         .iter()
@@ -422,7 +418,6 @@ pub fn analyze_at(
             .verify_cross_address_restriction()
             .map_err(|e| refuse("cross-address check failed", &e))?;
         let anchor = *bundle.anchor();
-        let anchor_deferred = *bundle.anchor_deferred();
         let bundle_version = *bundle.bundle_version();
         value_balance = Some(
             i64::try_from(*bundle.value_sum())
@@ -431,7 +426,7 @@ pub fn analyze_at(
         for (index, action) in bundle.actions().iter().enumerate() {
             let spend = action.spend();
             let output = action.output();
-            check_spend_structure(index, spend, &anchor, anchor_deferred)?;
+            check_spend_structure(index, spend, &anchor)?;
             // The value commitment only binds this action's net value. The
             // note checks below are what bind the claimed values and recipient.
             action
@@ -464,6 +459,11 @@ pub fn analyze_at(
             output
                 .verify_note_commitment(spend)
                 .map_err(|e| refuse(&format!("action {index}: output note"), &e))?;
+            let named = output
+                .user_address()
+                .as_deref()
+                .map(|named| named_address(index, named, output.recipient().as_ref(), network))
+                .transpose()?;
             add(&mut spent, spend_value)?;
             actions += 1;
             if spend_value > 0 {
@@ -588,20 +588,18 @@ pub fn analyze_at(
                     }
                     None => {
                         add(&mut paid, output_value)?;
-                        let address = payment_address(
-                            index,
-                            output.user_address().as_deref(),
-                            &recipient,
-                            network,
-                        )?;
+                        // Without a named address, the paid receiver alone is
+                        // shown, as a unified address.
+                        let receiver = keys::encode_address(&recipient, network)
+                            .map_err(|e| TxError::Refused(e.to_string()))?;
                         lines.push(format!(
-                            "PAY {} to {address}",
-                            amount(output_value, network)
+                            "PAY {} to {}",
+                            amount(output_value, network),
+                            named.as_deref().unwrap_or(&receiver)
                         ));
                         lines.push(format!("    {}", describe_memo(&memo)));
                         payments.push(Payment {
-                            address: keys::encode_address(&recipient, network)
-                                .map_err(|e| TxError::Refused(e.to_string()))?,
+                            address: receiver,
                             zat: output_value,
                         });
                     }
@@ -841,14 +839,7 @@ mod tests {
             .iter()
             .enumerate()
             .filter(|(_, action)| action.spend().dummy_sk().is_some())
-            .map(|(index, action)| {
-                check_spend_structure(
-                    index,
-                    action.spend(),
-                    bundle.anchor(),
-                    *bundle.anchor_deferred(),
-                )
-            })
+            .map(|(index, action)| check_spend_structure(index, action.spend(), bundle.anchor()))
             .collect();
         assert!(
             !refused.is_empty(),
@@ -911,11 +902,11 @@ mod tests {
             .find(|(_, action)| action.spend().value().is_some_and(|v| v.inner() == 50_000))
             .unwrap();
 
-        assert!(check_spend_structure(index, action.spend(), &anchor, false).is_ok());
-        let refused = check_spend_structure(index, action.spend(), &Anchor::empty_tree(), false);
+        assert!(check_spend_structure(index, action.spend(), &Some(anchor)).is_ok());
+        let refused = check_spend_structure(index, action.spend(), &Some(Anchor::empty_tree()));
         assert!(matches!(refused, Err(TxError::Refused(reason)) if reason.contains("witness")));
         // A deferred anchor (ZIP 374): nothing to compare yet.
-        assert!(check_spend_structure(index, action.spend(), &Anchor::empty_tree(), true).is_ok());
+        assert!(check_spend_structure(index, action.spend(), &None).is_ok());
     }
 
     /// The real finalized PCZT (no dummy key left) passes the structural checks,
@@ -929,12 +920,7 @@ mod tests {
             .unwrap()
             .sign_ironwood_with(|_, bundle, _| -> Result<(), TxError> {
                 for (index, action) in bundle.actions().iter().enumerate() {
-                    check_spend_structure(
-                        index,
-                        action.spend(),
-                        bundle.anchor(),
-                        *bundle.anchor_deferred(),
-                    )?;
+                    check_spend_structure(index, action.spend(), bundle.anchor())?;
                 }
                 Ok(())
             })

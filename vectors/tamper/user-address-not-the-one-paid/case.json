@@ -1,7 +1,7 @@
 {
   "accepted": {
-    "sha256": "1689f690daec2f6410276eae40473ce814e9dc99c4a8ff0a6416181682e6d59f",
-    "sighash": "fc9b8f3e4c9a45c8de1f0ccfd75c58a07109f681f3b7a1fb4d6b343f7d0854d1"
+    "sha256": "cdf018fb5c52f1bcf57d97ea92f5c854fdf2b3b627d5e8d5cfbe316b346e5483",
+    "sighash": "7821422d43137a191389d5fbc9dc791486071967c04688e57c4fa092694a2a64"
   },
   "approved": {
     "payments": [
@@ -30,6 +30,6 @@
   "network": "main",
   "part": "recipient",
   "refused": {
-    "sha256": "43f5ecfee477e6f5696b2af3e8938b57a71f65f3e8191005b0eac430f83689f5"
+    "sha256": "8cdbe03af7704f6737cc65830642f9dc2071b0c0c183d31200c69734857b4a10"
   }
 }

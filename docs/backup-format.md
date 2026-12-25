@@ -26,7 +26,8 @@ care how `sk` was agreed (mailbox addresses in Zkool, COCKTAIL-DKG elsewhere), o
 
 Version 1 doesn't say which derivation the group uses. Zkool writes the same string for its legacy
 groups and for its ZIP 2005 ones, and the restore tells them apart by checking both against the UFVK.
-For a legacy group the string is a device-loss backup only: the notes are not quantum recoverable.
+Either way the string is a device-loss backup only: Zcash's interim post-quantum protocol is not
+expected to work with FROST groups (README, "Do not deploy").
 
 ## Encoding
 

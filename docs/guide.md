@@ -1,8 +1,8 @@
 # Guide: a FROST 2-of-3 spend with OpenPGP Wallet and the test co-signer
 
 This guide walks through a complete spend from a FROST 2-of-3 account for
-shielded ZEC, on testnet or on Mainnet: create the account, fund it, and send
-from it with two of its three members signing. It is the reproduction guide
+shielded ZEC, on testnet: create the account, fund it, and send from it with
+two of its three members signing. It is the reproduction guide
 for ZCG grant #490, Milestone 1.
 
 - **Coordinator (member 1):** OpenPGP Wallet on Windows, in its FROST tab.
@@ -11,30 +11,30 @@ for ZCG grant #490, Milestone 1.
 - **Backup (member 3):** a backup string the co-signer writes once, for you to
   keep offline.
 
-> This is an unaudited prototype. Use testnet coins, or a few cents of ZEC on
-> Mainnet, nothing more.
+> This is an unaudited prototype, for testnet coins only.
 
-> **Testnet only for new accounts.** A Zcash ZIP editor recommends against any
-> further deployment of FROST (see the README, "Do not deploy"), so the
-> co-signer now refuses to create an account on Mainnet, or to recover one.
-> A Mainnet account created before still signs: move its funds to an ordinary
+> **No new account on Mainnet.** The Zcash Foundation and a ZIP editor ask to
+> stop deploying FROST (see the README, "Do not deploy"), so the wallet and the
+> co-signer refuse to create an account on Mainnet, or to recover one. A
+> Mainnet account created before still signs: move its funds to an ordinary
 > Ironwood address (README, "Moving funds out of a Mainnet group").
 
 ## What you need
 
-- OpenPGP Wallet 2.17.0 or later, with a wallet created
+- OpenPGP Wallet 2.22.0 or later, with a wallet created
   ([releases](https://github.com/OpenPGP-Wallet/openpgp-wallet/releases)).
-  It speaks spec v1.0; earlier versions speak v0.1, and the two refuse each
-  other's signing messages.
-- The co-signer, built from this repository with a Rust toolchain:
+  Version 2.21.0 still offers new accounts on Mainnet, and earlier ones do not
+  know NU8, which both networks require since December 2026.
+- The co-signer, version 0.3.0 or later (it knows NU8), installed with a Rust
+  toolchain:
 
   ```bash
-  cargo build --release --features camera
+  cargo install frost-zec --locked --features camera
   ```
 
-  The binary is `target/release/frost-zec` (`frost-zec.exe` on Windows).
-- Coins: testnet ZEC (TAZ) from a faucet or another tester, or about 0.002 ZEC
-  on Mainnet.
+  In a copy of this repository, `cargo build --release --features camera` builds
+  it too, as `target/release/frost-zec` (`frost-zec.exe` on Windows).
+- Coins: testnet ZEC (TAZ) from a faucet or another tester.
 
 ## How to read the steps
 
@@ -63,15 +63,13 @@ files" further down.
 
 ## 1. Create the account
 
-1. **Co-signer:** start it for the network of the account (testnet only, see
-   the note at the top):
+1. **Co-signer:** start it:
 
    ```bash
    frost-zec qr setup --as cosigner --network test --state my-cosigner --via clipboard
    ```
 
-2. **Wallet:** click **Create on testnet** (or **Create on Mainnet**), then
-   **Copy as text**.
+2. **Wallet:** click **Create on testnet**, then **Copy as text**.
 3. **Wallet:** when the co-signer beeps, click **Paste the co-signer's
    message**.
 4. **Wallet:** a six-digit code shows. Click **Copy as text**.
@@ -131,9 +129,8 @@ files" further down.
 5. **Wallet:** when the co-signer beeps, click **Paste the co-signer's
    message**. The wallet signs its part, assembles the signature, proves the
    transaction and broadcasts it, then shows the transaction id.
-6. Look the transaction up on an explorer:
-   [testnet](https://testnet.zcashexplorer.app) or
-   [Mainnet](https://mainnet.zcashexplorer.app).
+6. Look the transaction up on a [testnet
+   explorer](https://testnet.zcashexplorer.app).
 
 ## With QR codes (two computers, cameras)
 
@@ -203,8 +200,8 @@ one and move the funds to it (spec § 7.2). With the test co-signer:
   goes on. Then the old account's funds are moved to the new one, signed by
   member 3 and the co-signer:
 
-  1. In the FROST tab, click **Recover on testnet…** (or Mainnet), pick member
-     3's backup file (`member3-backup.zkfrost`) and type its passphrase.
+  1. In the FROST tab, click **Recover on testnet…**, pick member 3's backup
+     file (`member3-backup.zkfrost`) and type its passphrase.
   2. On the co-signer, which keeps its old folder:
 
      ```bash

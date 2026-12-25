@@ -229,7 +229,8 @@ fn an_allow_list_entry_for_another_network_is_refused_when_loading() {
 /// on testnet a cap of TAZ, never ZEC, so the reason and the lines agree.
 #[test]
 fn a_testnet_refusal_states_amounts_in_taz() {
-    let pczt = build(&group(), honest(&group(), text_memo("rent")));
+    let payment = honest(&group(), text_memo("rent"));
+    let pczt = build(&group(), on_testnet(payment));
     let report = check::analyze(&pczt, &group(), NetworkType::Test).unwrap();
     for rule in [
         serde_json::json!({ "network": "test", "per_payment_cap_zat": PAYMENT - 1 }),

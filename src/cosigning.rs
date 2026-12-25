@@ -168,7 +168,7 @@ fn review_inner(member: &Member, request: &Request) -> Result<Prepared, Box<dyn 
     let report = check::analyze(&pczt, &member.fvk, member.network)?;
     // The sighash and the randomizers come from the PCZT checked above,
     // never from the coordinator.
-    let sighash = pczt_io::sighash(&pczt)?;
+    let sighash = pczt_io::sighash(&pczt, member.network)?;
     let spends = pczt_io::spends_to_sign(&pczt)?;
     if spends.len() > MAX_SPENDS || request.commitments.len() != spends.len() {
         return Err("the number of spends and commitments do not match".into());
@@ -267,12 +267,12 @@ impl CoordinatorSession {
     ) -> Result<(Self, Request, Report), Box<dyn Error>> {
         let pczt = pczt_io::parse(pczt_bytes)?;
         let report = check::analyze(&pczt, &member.fvk, member.network)?;
-        let sighash = pczt_io::sighash(&pczt)?;
+        let sighash = pczt_io::sighash(&pczt, member.network)?;
         let spends = pczt_io::spends_to_sign(&pczt)?;
         if spends.len() > MAX_SPENDS {
             return Err(format!("more than {MAX_SPENDS} spends in one transaction").into());
         }
-        let for_cosigner = pczt_io::for_cosigner(&pczt)?;
+        let for_cosigner = pczt_io::for_cosigner(&pczt, member.network)?;
         let mut session = [0u8; SESSION_ID_SIZE];
         rng.fill_bytes(&mut session);
         let (nonces, commitments): (Vec<_>, Vec<_>) = spends

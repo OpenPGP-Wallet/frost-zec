@@ -45,7 +45,7 @@
 //! New groups are refused on Mainnet: `keygen`, `interop dkg`, `qr setup` and
 //! `qr recover` work on testnet only (see `NO_NEW_MAINNET_GROUP`). A group
 //! created before still signs, so its funds can be moved to an ordinary
-//! Ironwood address.
+//! Ironwood address, and each command that shows or uses it asks for that.
 
 mod qrcli;
 mod qrview;
@@ -74,10 +74,10 @@ const MIN_SIGNERS: u16 = 2;
 const MAX_SPENDS: usize = 4;
 const SESSION_DIR: &str = "session";
 
-/// Why a new group is refused on Mainnet. A Zcash ZIP editor recommends against
-/// any further FROST deployment: the interim post-quantum protocol is not
-/// expected to support FROST keys made with `use_qsk`, and ZEC still held by a
-/// FROST group when it activates would likely be frozen (zcash/pqzcash#49).
+/// Why a new group is refused on Mainnet. The Zcash Foundation and a ZIP editor
+/// ask to stop deploying FROST: the interim post-quantum protocol is not
+/// expected to work with it, and ZEC still held by a FROST group when that
+/// protocol activates would likely be frozen (zcash/pqzcash#49).
 const NO_NEW_MAINNET_GROUP: &str = "new FROST groups are refused on Mainnet: ZEC held by a \
      FROST group may be frozen by Zcash's interim post-quantum protocol (zcash/pqzcash#49). Use \
      --network test. A group created before still signs: move its funds to an ordinary Ironwood \
@@ -89,6 +89,20 @@ fn refuse_new_mainnet_group(network: NetworkType) -> Result<(), Box<dyn Error>> 
         return Err(NO_NEW_MAINNET_GROUP.into());
     }
     Ok(())
+}
+
+/// What the tool says each time it shows or uses a group on Mainnet: the Zcash
+/// Foundation asks to warn everyone who has one.
+const EMPTY_THIS_GROUP: &str = "this FROST group is on Mainnet. ZEC left in it may be frozen by \
+     Zcash's interim post-quantum protocol (zcash/pqzcash#49): move all of it to an ordinary \
+     Ironwood address, and send nothing more to the group (README, \"Moving funds out of a \
+     Mainnet group\")";
+
+/// Warns about a group on Mainnet ([`EMPTY_THIS_GROUP`]).
+fn warn_mainnet_group(network: NetworkType) {
+    if network == NetworkType::Main {
+        println!("  WARNING: {EMPTY_THIS_GROUP}");
+    }
 }
 
 fn main() {
@@ -215,8 +229,16 @@ fn keygen(args: &[String]) -> Result<(), Box<dyn Error>> {
 
 fn info(args: &[String]) -> Result<(), Box<dyn Error>> {
     match option(args, "--vault") {
-        Some(dir) => interop::print_vault(&interop::Vault::load(Path::new(dir))?),
-        None => print_group(&store::load_group()?),
+        Some(dir) => {
+            let vault = interop::Vault::load(Path::new(dir))?;
+            interop::print_vault(&vault);
+            warn_mainnet_group(interop::network_type(&vault.network)?);
+        }
+        None => {
+            let group = store::load_group()?;
+            print_group(&group);
+            warn_mainnet_group(interop::network_type(&group.network)?);
+        }
     }
     Ok(())
 }
@@ -309,8 +331,11 @@ fn inspect(args: &[String]) -> Result<(), Box<dyn Error>> {
     let seat = Seat::load(args, 1)?;
     let pczt = pczt_io::parse(&fs::read(input)?)?;
     let report = check::analyze(&pczt, &seat.fvk, seat.network)?;
-    print_report("this group", &report);
-    println!("  sighash {}", hex::encode(pczt_io::sighash(&pczt)?));
+    print_report("this group", &report, seat.network);
+    println!(
+        "  sighash {}",
+        hex::encode(pczt_io::sighash(&pczt, seat.network)?)
+    );
     println!(
         "  {} spend(s) waiting for a signature",
         pczt_io::spends_to_sign(&pczt)?.len()
@@ -332,9 +357,10 @@ fn sign(args: &[String]) -> Result<(), Box<dyn Error>> {
     let public_key_package = store::load_public()?;
 
     let pczt = pczt_io::parse(&fs::read(input)?)?;
-    let report = check::analyze(&pczt, &fvk, interop::network_type(&group.network)?)?;
-    print_report("this device", &report);
-    let sighash = pczt_io::sighash(&pczt)?;
+    let network = interop::network_type(&group.network)?;
+    let report = check::analyze(&pczt, &fvk, network)?;
+    print_report("this device", &report, network);
+    let sighash = pczt_io::sighash(&pczt, network)?;
     let spends = pczt_io::spends_to_sign(&pczt)?;
     let signers = store::load_signers(&signer_indices)?;
     let mut signatures = Vec::new();
@@ -367,8 +393,8 @@ fn coordinate(args: &[String]) -> Result<(), Box<dyn Error>> {
     // The coordinator checks the PCZT too: whatever built it (the wallet, a
     // dApp) is not trusted to have built what the user asked for.
     let report = check::analyze(&pczt, &seat.fvk, seat.network)?;
-    print_report(&seat.name, &report);
-    let sighash = pczt_io::sighash(&pczt)?;
+    print_report(&seat.name, &report, seat.network);
+    let sighash = pczt_io::sighash(&pczt, seat.network)?;
     let spends = pczt_io::spends_to_sign(&pczt)?;
     if spends.len() > MAX_SPENDS {
         return Err(format!(
@@ -567,15 +593,16 @@ fn cosign(args: &[String]) -> Result<(), Box<dyn Error>> {
     };
     // The sighash and the randomizers come from the PCZT this device checked,
     // never from the coordinator's word.
-    let (sighash, spends) =
-        match pczt_io::sighash(&pczt).and_then(|h| Ok((h, pczt_io::spends_to_sign(&pczt)?))) {
-            Ok(found) => found,
-            Err(e) => return refuse(e.to_string()),
-        };
+    let (sighash, spends) = match pczt_io::sighash(&pczt, seat.network)
+        .and_then(|h| Ok((h, pczt_io::spends_to_sign(&pczt)?)))
+    {
+        Ok(found) => found,
+        Err(e) => return refuse(e.to_string()),
+    };
     if spends.len() > MAX_SPENDS || request.commitments.len() != spends.len() {
         return refuse("the number of spends and commitments do not match".into());
     }
-    print_report(&seat.name, &report);
+    print_report(&seat.name, &report, seat.network);
     // A standing policy only narrows: a payment it refuses is never offered
     // to the user, one it allows is asked about as without a policy.
     if let Some(policy) = &policy
@@ -720,13 +747,10 @@ fn backup_restore(args: &[String]) -> Result<(), Box<dyn Error>> {
         b.id, b.t, b.n, restored.network
     );
     match restored.derivation {
-        backup::Derivation::Zip2005 => {
-            println!("derivation: ZIP 2005 (use_qsk), notes are quantum recoverable")
-        }
-        backup::Derivation::Legacy => {
-            println!("derivation: legacy, WARNING: this group's notes are not quantum recoverable")
-        }
+        backup::Derivation::Zip2005 => println!("derivation: ZIP 2005 (use_qsk)"),
+        backup::Derivation::Legacy => println!("derivation: legacy, from before ZIP 2005"),
     }
+    warn_mainnet_group(restored.network);
     if flag(args, "--save") {
         let group = store::load_group()?;
         if group_fvk(&group)? != restored.fvk {
@@ -945,7 +969,7 @@ fn backup_from_words(args: &[String]) -> Result<(), Box<dyn Error>> {
     }
 }
 
-fn print_report(who: &str, report: &check::Report) {
+fn print_report(who: &str, report: &check::Report, network: NetworkType) {
     println!("[{who}] PCZT verified against its commitments:");
     for line in &report.lines {
         println!("  {line}");
@@ -953,6 +977,7 @@ fn print_report(who: &str, report: &check::Report) {
     for warning in &report.warnings {
         println!("  WARNING: {warning}");
     }
+    warn_mainnet_group(network);
 }
 
 fn single_key(index: u16) -> Result<KeyPackage, Box<dyn Error>> {

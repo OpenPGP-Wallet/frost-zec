@@ -2,8 +2,10 @@
 
 Draft for the independent audit planned in ZCG grant #490 (Milestone 2). It
 says what to review, what each part must guarantee, what is out of scope, and
-what is already known. The audit comes before any public mainnet release;
+what is already known. The audit was to come before any public mainnet release;
 until then the app labels FROST as not audited and tests use small amounts.
+Since December 2026 no such release is planned (README, "Do not deploy"): this
+page stays as a description of the code and of what it must guarantee.
 
 ## 1. The system in brief
 
@@ -81,33 +83,33 @@ unit tests included:
 | `src/channel.rs` | 655 | Pairing (X-Wing, committed six-digit code), direction keys, sealing |
 | `src/wire.rs` | 682 | CBOR messages, UR reader and its limits |
 | `src/setup.rs` | 866 | DKG over the pairing, `sk` by commit and reveal, the acknowledgement |
-| `src/cosigning.rs` | 469 | Signing session, co-signer review and approval |
-| `src/check.rs` | 987 | Signer checks on a PCZT, and what is shown |
+| `src/cosigning.rs` | 476 | Signing session, co-signer review and approval |
+| `src/check.rs` | 976 | Signer checks on a PCZT, and what is shown |
 | `src/signing.rs` | 123 | Re-randomized FROST shares, aggregation, verification |
-| `src/pczt_io.rs` | 145 | Sighash, spends to sign, signature insertion |
-| `src/keys.rs` | 246 | ZIP 2005 key derivation (`use_qsk`) |
+| `src/pczt_io.rs` | 212 | Sighash, spends to sign, signature insertion |
+| `src/keys.rs` | 304 | ZIP 2005 key derivation (`use_qsk`) |
 | `src/dkg.rs` | 84 | DKG wrapper over `reddsa` |
-| `src/backup.rs` | 605 | Member backup strings (zcash/zips#1432) |
+| `src/backup.rs` | 606 | Member backup strings (zcash/zips#1432) |
 | `src/recovery.rs` | 204 | Recovery: the old group's description, member 3 restored and checked, the sweep with two members |
 | `src/profiles.rs` | 693 | Backup profiles: passphrase-encrypted file (Argon2id, XChaCha20-Poly1305), 51 words |
-| `src/policy.rs` | 230 | Optional standing policy of an unattended co-signer: cap per transaction, fee cap, allow-list |
+| `src/policy.rs` | 232 | Optional standing policy of an unattended co-signer: cap per transaction, fee cap, allow-list |
 
 The test co-signer, for its input handling only (invariant 5): `src/qrcli.rs`,
-`src/camera.rs`, `src/session.rs`, `src/qrview.rs` (about 1,570 lines).
+`src/camera.rs`, `src/session.rs`, `src/qrview.rs` (about 1,600 lines).
 
 **OpenPGP Wallet** (https://github.com/OpenPGP-Wallet/openpgp-wallet), `master`
 at the commit given with the audit request:
 
 | File | Lines | Role |
 |---|---|---|
-| `core/src/zcash_frost.rs` | 2,389 | FROST account: seat encryption, setup, PCZT creation, proving, broadcast |
-| `app/src-tauri/src/frost.rs` | 763 | Commands the web frontend calls, state between steps, native confirmations |
-| `app/src/main.js`, FROST section | about 500 | Screens; how backend text and SVG are displayed |
+| `core/src/zcash_frost.rs` | 2,546 | FROST account: seat encryption, setup, PCZT creation, proving, broadcast |
+| `app/src-tauri/src/frost.rs` | 828 | Commands the web frontend calls, state between steps, native confirmations |
+| `app/src/main.js`, FROST section | about 690 | Screens; how backend text and SVG are displayed |
 
-In total about 9,600 lines of protocol and wallet code and 1,570 lines of test
-co-signer input handling, plus about 4,000 lines of integration tests and the
+In total about 10,200 lines of protocol and wallet code and 1,600 lines of test
+co-signer input handling, plus about 5,000 lines of integration tests and the
 shared tamper cases of `vectors/tamper/`, which show the intended behaviour.
-(Counted on 2026-12-05, frost-zec 0.2.2 and OpenPGP Wallet 2.20.2; the audit
+(Counted on 2026-12-25, frost-zec 0.3.0 and OpenPGP Wallet 2.22.0; the audit
 request gives the counts at its commit.)
 
 ## 6. Out of scope
@@ -187,4 +189,4 @@ FUZZ_SECS=60 cargo test --release --test fuzz -- --ignored --nocapture
 ```
 
 [guide.md](guide.md) walks through a complete spend with the wallet and the
-test co-signer, on testnet or on mainnet.
+test co-signer, on testnet.
