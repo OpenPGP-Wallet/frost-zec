@@ -1,10 +1,11 @@
 # FROST co-signing for shielded ZEC: QR protocol, signer checks and backups
 
-Draft v1.3, work in progress (ZCG grant #490: v0.1 was Milestone 1, v1.0 is
+Draft v1.4, work in progress (ZCG grant #490: v0.1 was Milestone 1, v1.0 is
 Milestone 2, v1.1 adds the fixes of its security self-audit, v1.2 requires a
 generated passphrase for the backup written at setup, v1.3 bounds the fee by
-ZIP 2009's rate). The changes since v0.1 are listed in § 10. Not audited: use
-small test amounts only.
+ZIP 2009's rate, v1.4 checks the address named on any output). The changes
+since v0.1 are listed in § 10. Not audited, and not to be deployed (README, "Do
+not deploy"): use testnet.
 
 The key words MUST, MUST NOT, SHOULD and MAY are to be read as in RFC 2119.
 
@@ -783,3 +784,10 @@ v1.3, also from that review (frost-zec#18):
 - The fee is bounded by ZIP 2009's marginal fee, 1,000 zatoshis for each action
   the payments need. The earlier 5,000 is accepted with a warning until
   1 February 2027, then refused (§ 6.1).
+
+v1.4, with the NU8 releases of the Zcash libraries:
+
+- An address the PCZT names (`user_address`) is checked on every output, the
+  change and the padding included, as ZIP 374 asks. The coordinator names one on
+  the payment's output only (§ 6.1, § 6.2). The two shared cases on that field
+  named the payee on the change as well: they are written again.

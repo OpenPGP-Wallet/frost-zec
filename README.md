@@ -1,14 +1,16 @@
 # frost-zec
 
-> **Do not deploy.** A Zcash ZIP editor
+> **Do not deploy.** The Zcash Foundation asks to
+> [stop new FROST deployments and move funds out of FROST multisigs](https://zfnd.org/frost-on-zcash-stop-new-deployments-and-move-funds-out-of-frost-multisigs/),
+> and a ZIP editor
 > [recommends against any further deployment of FROST](https://github.com/zcash/pqzcash/issues/49#issuecomment-7879162707).
-> The interim post-quantum protocol is not expected to support FROST keys made
-> with `use_qsk` at first. ZEC still held by a FROST group when that protocol
-> deploys, or if the Ironwood pool is frozen in an emergency, would likely be
-> frozen, while funds in ordinary Ironwood accounts would stay recoverable.
-> This repository stays available for research on testnet, and the
-> `frost-zec` tool now refuses to create a group on Mainnet. If you hold ZEC
-> in a FROST group, move it to an ordinary Ironwood address: see
+> The interim post-quantum protocol is not expected to work with FROST. ZEC
+> still held by a FROST group when that protocol deploys, or if the Ironwood
+> pool is frozen in an emergency, would likely be frozen, while funds in
+> ordinary Ironwood accounts would stay recoverable.
+> This crate stays available for research on testnet, and the `frost-zec` tool
+> refuses to create a group on Mainnet. If you hold ZEC in a FROST group, move
+> it to an ordinary Ironwood address: see
 > [Moving funds out of a Mainnet group](#moving-funds-out-of-a-mainnet-group).
 
 A small prototype of FROST 2-of-3 threshold signing for shielded ZEC in the
@@ -21,7 +23,7 @@ wallet. The `frost-zec` command-line tool below is built on it. Contributions
 are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 The QR protocol between a user's devices is specified in
-[docs/spec.md](docs/spec.md) (draft v1.3). OpenPGP Wallet's FROST tab uses it
+[docs/spec.md](docs/spec.md) (draft v1.4). OpenPGP Wallet's FROST tab uses it
 as the coordinator, with this tool as the test co-signer, and
 [docs/guide.md](docs/guide.md) walks through a complete spend.
 
@@ -30,16 +32,27 @@ as the coordinator, with this tool as the test co-signer, and
 
 ## Moving funds out of a Mainnet group
 
-A group created before new ones were refused still signs. Send its whole
-balance to an ordinary (single-key) Ironwood address you control, with the
-same commands as any spend:
+A group created before new ones were refused still signs. A device that signs
+with this tool needs version 0.3.0 or later, which knows NU8: Mainnet has
+accepted only NU8 transactions since 2026-12-17, and earlier versions refuse
+them.
 
+```bash
+cargo install frost-zec --locked
+```
+
+Send the group's whole balance to an ordinary (single-key) Ironwood address
+you control, with the same commands as any spend. Once installed, the tool is
+`frost-zec`: type that wherever this page says `cargo run --`.
+
+- the FROST account of OpenPGP Wallet: from version 2.22.0 on, "Move
+  everything to my ZEC account" on its card builds the transfer, and this tool
+  co-signs it with `qr sign`;
 - a group made with `keygen`: build the PCZT with zcash-devtool (see
   [Usage](#usage)), then `sign` in one process, or `coordinate` and `cosign`
   on two devices;
 - a vault made with `interop dkg`: `coordinate --vault` and `cosign --vault`;
-- a QR seat (`qr setup`, or this tool as the co-signer of OpenPGP Wallet's
-  FROST tab): `qr sign`;
+- two QR seats (`qr setup`): `qr sign` on each;
 - after a lost device: `qr recover` is refused on Mainnet, since it creates a
   new group. Sign the sweep with the member left and member 3 instead, from
   the coordinator's seat or the co-signer's:
@@ -127,7 +140,7 @@ from the session directory once read, and the other files when the session
 ends. `cosign --yes` skips the human approval and exists only for automated
 tests.
 
-## The QR protocol (spec draft v1.3)
+## The QR protocol (spec draft v1.4)
 
 [`docs/spec.md`](docs/spec.md) specifies how two devices of one user share a
 FROST 2-of-3 account: pairing with a six-digit code, key generation, the
@@ -220,36 +233,17 @@ cargo run -- backup words --in member-3.txt          # 51 words to write down
 cargo run -- backup from-words --in words.txt --ufvk <viewing key> --out member-3.txt
 ```
 
-## Testnet and NU7
-
-Public testnet activated NU7 at height 4,465,026 (Zebra 7.0.0-rc.0) before
-any released wallet tooling supported it, so the first spends were made on
-mainnet with small amounts. Mainnet activates NU7 at height 3,543,405 (around
-November 5, 2026). frost-zec uses the library releases of 2026-10-21, which
-know both heights. The PCZT encoding did not change, and the signatures of the
-three spends below verify under the sighash the current code computes.
-
-zcash-devtool's main branch still pins a librustzcash revision without the
-mainnet height. After activation, build it against the 2026-10-21 releases
-(a handful of small API changes in its inspection and migration commands).
-
 ## NU8
 
 NU8 (ZIP 280) activated on testnet at height 4,726,000 on 2026-12-11, and on
 mainnet at height 3,685,000 on 2026-12-17. Since those blocks the networks
 accept only NU8 transactions. The transactions this crate signs stay at
 version 6 under NU8; they carry the NU8 consensus branch ID, 0x42E13092.
-A co-signer built before NU8 still reads a request made under NU8, then
-refuses it because it does not know that branch ID: both devices need the
-update.
 
-This crate builds against the NU8 releases of the Zcash libraries. frost-zec
-0.2.2 on crates.io was built before NU8: until a newer version is published
-there, a co-signer needs a build of this repository:
-
-```
-cargo install --git https://github.com/OpenPGP-Wallet/frost-zec --locked
-```
+This crate knows NU8 since version 0.3.0. Earlier versions on crates.io
+(0.2.2 and before) still read a request made under NU8, then refuse it because
+they do not know that branch ID: both devices need the update. zcash-devtool's
+main branch knows NU8 too.
 
 Two spends between two FROST groups, each from OpenPGP Wallet's coordinator
 to this tool as the co-signer over the QR protocol's messages, were mined on
@@ -287,9 +281,9 @@ over the QR protocol's messages, mined on 2026-11-10:
 
 Done since the first version: the library is on crates.io as
 [`frost-zec`](https://crates.io/crates/frost-zec); the specification is at
-v1.3 (two-message signing, the setup acknowledgement, the shared tamper
+v1.4 (two-message signing, the setup acknowledgement, the shared tamper
 cases, a generated passphrase for the backup written at setup, the fee
-bounded by ZIP 2009's rate);
+bounded by ZIP 2009's rate, every address a PCZT names checked);
 and recovery after a lost device is in the protocol, in this tool (`qr
 recover`, `qr sign-local`, spec § 7.2) and in OpenPGP Wallet's screens since
 its version 2.18.0.

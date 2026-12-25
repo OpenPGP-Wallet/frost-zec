@@ -74,10 +74,10 @@ const MIN_SIGNERS: u16 = 2;
 const MAX_SPENDS: usize = 4;
 const SESSION_DIR: &str = "session";
 
-/// Why a new group is refused on Mainnet. A Zcash ZIP editor recommends against
-/// any further FROST deployment: the interim post-quantum protocol is not
-/// expected to support FROST keys made with `use_qsk`, and ZEC still held by a
-/// FROST group when it activates would likely be frozen (zcash/pqzcash#49).
+/// Why a new group is refused on Mainnet. The Zcash Foundation and a ZIP editor
+/// ask to stop deploying FROST: the interim post-quantum protocol is not
+/// expected to work with it, and ZEC still held by a FROST group when that
+/// protocol activates would likely be frozen (zcash/pqzcash#49).
 const NO_NEW_MAINNET_GROUP: &str = "new FROST groups are refused on Mainnet: ZEC held by a \
      FROST group may be frozen by Zcash's interim post-quantum protocol (zcash/pqzcash#49). Use \
      --network test. A group created before still signs: move its funds to an ordinary Ironwood \
