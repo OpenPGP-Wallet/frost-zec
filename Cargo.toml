@@ -1,9 +1,9 @@
 [package]
 name = "frost-zec"
-version = "0.2.2"
+version = "0.3.0"
 edition = "2024"
 license = "MIT"
-description = "FROST threshold signing for shielded ZEC: DKG, ZIP 2005 group keys, re-randomized PCZT signing, co-signer checks and member backup strings"
+description = "FROST threshold signing for shielded ZEC. Do not deploy: for testnet research, and to move funds out of existing groups (see the README)"
 repository = "https://github.com/OpenPGP-Wallet/frost-zec"
 readme = "README.md"
 keywords = ["zcash", "frost", "threshold", "pczt", "orchard"]
