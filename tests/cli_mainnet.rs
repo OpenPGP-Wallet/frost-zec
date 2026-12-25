@@ -2,7 +2,8 @@
 //! `interop dkg`, `qr setup` and `qr recover` stop at once, before they write
 //! anything or wait for another device. A Mainnet group created before can
 //! still move its funds out: after a lost device, the seat left and member 3
-//! sign the sweep with `qr sign-local`, whichever seat is left.
+//! sign the sweep with `qr sign-local`, whichever seat is left. Each command
+//! that shows or uses such a group asks to empty it.
 
 mod common;
 
@@ -13,6 +14,9 @@ use std::time::{Duration, Instant};
 use common::*;
 use frost_zec::{check, keys, pczt_io};
 use zcash_protocol::consensus::NetworkType;
+
+/// From what the tool says each time it shows or uses a group on Mainnet.
+const EMPTY_IT: &str = "move all of it to an ordinary Ironwood address";
 
 /// A fresh, empty folder for one test.
 fn fresh(name: &str) -> PathBuf {
@@ -48,6 +52,22 @@ fn wait(children: Vec<Child>) {
             std::thread::sleep(Duration::from_millis(100));
         }
     }
+}
+
+/// Runs `frost-zec` in `dir`, requires success, and returns its standard output.
+fn output(dir: &Path, args: &[&str]) -> String {
+    let ran = Command::new(env!("CARGO_BIN_EXE_frost-zec"))
+        .current_dir(dir)
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(
+        ran.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    String::from_utf8(ran.stdout).unwrap()
 }
 
 /// Runs `frost-zec` in `dir` and requires that it fails within 20 seconds (a
@@ -147,6 +167,38 @@ fn new_groups_are_refused_on_mainnet() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// Whoever has a group on Mainnet is asked to empty it, each time the tool shows
+/// the group or restores one of its members. A testnet group comes without the
+/// warning, and neither is said to be recoverable.
+#[test]
+fn a_mainnet_group_comes_with_a_warning() {
+    let root = fresh("main-warning");
+    output(&root, &["keygen", "--network", "test"]);
+    let exported = output(&root, &["backup", "export", "--as", "3"]);
+    let string = exported
+        .lines()
+        .find(|line| line.starts_with("zkfrost1"))
+        .unwrap();
+    std::fs::write(root.join("member3.txt"), string).unwrap();
+    let shown = || {
+        let group: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(root.join("data/group.json")).unwrap()).unwrap();
+        let ufvk = group["ufvk"].as_str().unwrap();
+        let restore = ["backup", "restore", "--in", "member3.txt", "--ufvk", ufvk];
+        [output(&root, &["info"]), output(&root, &restore)]
+    };
+    for said in shown() {
+        assert!(!said.contains("WARNING"), "{said}");
+        assert!(!said.contains("recoverable"), "{said}");
+    }
+    as_mainnet(&root.join("data/group.json"));
+    for said in shown() {
+        assert!(said.contains(EMPTY_IT), "{said}");
+        assert!(!said.contains("recoverable"), "{said}");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// A Mainnet group from an earlier release: a recovery, which would create a
 /// new group, is refused for both roles; the seat left and member 3 sweep the
 /// funds to an ordinary address instead, whether the seat left is the
@@ -192,8 +244,10 @@ fn a_mainnet_group_from_before_sweeps_out_but_cannot_recover() {
             ],
         ),
     ]);
+    assert!(!output(&root, &["qr", "info", "--state", "s"]).contains(EMPTY_IT));
     as_mainnet(&root.join("c/seat.json"));
     as_mainnet(&root.join("s/seat.json"));
+    assert!(output(&root, &["qr", "info", "--state", "s"]).contains(EMPTY_IT));
     let cosigner_seat = std::fs::read(root.join("s/seat.json")).unwrap();
 
     // A recovery is refused for both roles; the coordinator's before it reads
@@ -289,6 +343,7 @@ fn a_mainnet_group_from_before_sweeps_out_but_cannot_recover() {
             shown.contains(&check::amount(SPEND - fee(2), NetworkType::Main)),
             "{shown}"
         );
+        assert!(shown.contains(EMPTY_IT), "{shown}");
         let signed = pczt_io::parse(&std::fs::read(root.join(&out)).unwrap()).unwrap();
         assert!(
             pczt_io::spends_to_sign(&signed).is_err(),

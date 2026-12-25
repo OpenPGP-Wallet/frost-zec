@@ -30,12 +30,13 @@ const VERSION: u8 = 1;
 /// The size of a version 1 payload: version, identifier, t, n, share, `sk`.
 pub const PAYLOAD_LEN: usize = 68;
 
-/// How the group's nk and rivk come from sk and ak.
+/// How the group's nk and rivk come from sk and ak. Zcash's interim post-quantum
+/// protocol is not expected to work with a FROST group, whichever it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Derivation {
-    /// ZIP 2005 with use_qsk: the group's notes are quantum recoverable.
+    /// ZIP 2005 with use_qsk.
     Zip2005,
-    /// Zkool's groups from before ZIP 2005: their notes are not.
+    /// Zkool's groups from before ZIP 2005.
     Legacy,
 }
 

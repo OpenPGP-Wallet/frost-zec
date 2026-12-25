@@ -8,9 +8,10 @@
 > still held by a FROST group when that protocol deploys, or if the Ironwood
 > pool is frozen in an emergency, would likely be frozen, while funds in
 > ordinary Ironwood accounts would stay recoverable.
-> This crate stays available for research on testnet, and the `frost-zec` tool
-> refuses to create a group on Mainnet. If you hold ZEC in a FROST group, move
-> it to an ordinary Ironwood address: see
+> This crate stays available for research on testnet. The `frost-zec` tool
+> refuses to create a group on Mainnet, and warns about an existing one each
+> time it shows or uses it. If you hold ZEC in a FROST group, move it to an
+> ordinary Ironwood address: see
 > [Moving funds out of a Mainnet group](#moving-funds-out-of-a-mainnet-group).
 
 A small prototype of FROST 2-of-3 threshold signing for shielded ZEC in the
@@ -88,10 +89,10 @@ Mined on testnet on 2026-12-25, signed with version 0.3.0:
    `qsk = truncate_32(PRF^expand_sk([0x0C]))`,
    `qk = BLAKE3.derive_key("Zcash ZIP 2005 qk-derivation v1", qsk)`,
    `rivk = ToScalar(PRF^expand_qk([0x0D] || ak || nk))`.
-   Notes received by these keys keep the quantum recovery path of ZIP 2005,
-   as long as `qsk` is kept. (zcash-sign, by design for now, builds its
-   viewing key with a constructor that gives that path up.) There are no
-   official `use_qsk` test vectors yet. The derivation matches the eight
+   ZIP 2005 meant this derivation to keep a group's notes recoverable once
+   elliptic curves are broken. That is no longer planned for FROST, with or
+   without `use_qsk`: see the notice at the top. There are no official
+   `use_qsk` test vectors. The derivation matches the eight
    independent vectors proposed by the Zafe team (frost-tools#610). From `qk`
    on, it also matches the public keys of a testnet group that DeegaLabs made
    with the Zcash Foundation's frost-core, whose notes were received and spent
@@ -309,8 +310,6 @@ Still to do:
   says what it would cover.
 - The member backup format as a ZIP, co-owned with aryaethn
   ([zcash/zips#1432](https://github.com/zcash/zips/pull/1432)).
-- Keep `qsk` split 2-of-3 across the devices instead of keeping `sk`, so that
-  no single device can spend through the future recovery protocol.
 
 ## License
 
