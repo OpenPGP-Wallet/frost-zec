@@ -38,12 +38,14 @@ accepted only NU8 transactions since 2026-12-17, and earlier versions refuse
 them.
 
 ```bash
-cargo install frost-zec --locked
+cargo install frost-zec --locked   # --features camera to read QR codes with a webcam
 ```
 
 Send the group's whole balance to an ordinary (single-key) Ironwood address
 you control, with the same commands as any spend. Once installed, the tool is
-`frost-zec`: type that wherever this page says `cargo run --`.
+`frost-zec`: type that wherever this page says `cargo run --`. With
+zcash-devtool, `pczt create-max` builds a transfer of the whole balance; prove
+it like any other.
 
 - the FROST account of OpenPGP Wallet: from version 2.22.0 on, "Move
   everything to my ZEC account" on its card builds the transfer, and this tool
@@ -60,6 +62,19 @@ you control, with the same commands as any spend. Once installed, the tool is
   ```bash
   cargo run -- qr sign-local --state <the seat left> --backup member3-backup.zkfrost --pczt sweep.pczt --out signed.pczt
   ```
+
+Mined on testnet on 2026-12-25, signed with version 0.3.0:
+
+- the transfer the wallet's button builds, co-signed with `qr sign`:
+  `3b80e18c86980b69bbd0a344508f9a620d5c9c5327f13e50e26c59c5f01d59f5`
+  (block 4,783,946)
+- a payment from two QR seats, built with zcash-devtool:
+  `7a828fd7000f4ccd63e1ba407abacb7037047a7f9a9f6fd8b4cf0a6a5bec32cc`
+  (block 4,783,951)
+- a whole balance after a lost device, built with `pczt create-max` and signed
+  with `qr sign-local`:
+  `2f679d4df8f35aabf1e60669b972d9cae48dca9de97ddf22b7230c075d95625b`
+  (block 4,783,959)
 
 ## How it works
 
