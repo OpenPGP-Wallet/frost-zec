@@ -85,6 +85,16 @@ Mined on testnet on 2026-12-25, signed with version 0.3.0:
   `2f679d4df8f35aabf1e60669b972d9cae48dca9de97ddf22b7230c075d95625b`
   (block 4,783,959)
 
+The same day, version 0.3.0 from crates.io emptied a Mainnet group in two
+transfers:
+
+- signed by both devices:
+  [c8bf49fc…0192](https://mainnet.zcashexplorer.app/transactions/c8bf49fc1980a61c3ea6fe0006607ad592846146d16d8fbc37b6e9dfd6cf0192)
+  (block 3,714,966)
+- signed by one device and member 3's backup, as if the other device was lost:
+  [f1b4da01…122d](https://mainnet.zcashexplorer.app/transactions/f1b4da01acd599f51b924cb79ea3eb7771e4384a58f11e1ee091306106eb122d)
+  (block 3,714,978)
+
 ## How it works
 
 1. **Key generation** (`src/dkg.rs`): the three-step FROST DKG from the Zcash
