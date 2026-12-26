@@ -29,7 +29,8 @@ as the coordinator, with this tool as the test co-signer, and
 [docs/guide.md](docs/guide.md) walks through a complete spend.
 
 > **Prototype.** The key shares and `sk` are stored unencrypted in `data/` to
-> keep the code easy to read. Only use it with amounts you can afford to lose.
+> keep the code easy to read. Use it on testnet only, except to move funds out
+> of an existing Mainnet group.
 
 ## Moving funds out of a Mainnet group
 
@@ -48,7 +49,7 @@ you control, with the same commands as any spend. Once installed, the tool is
 zcash-devtool, `pczt create-max` builds a transfer of the whole balance; prove
 it like any other.
 
-- the FROST account of OpenPGP Wallet: from version 2.22.0 on, "Move
+- the FROST account of OpenPGP Wallet: with version 2.22.1 or later, "Move
   everything to my ZEC account" on its card builds the transfer, and this tool
   co-signs it with `qr sign`;
 - a group made with `keygen`: build the PCZT with zcash-devtool (see
@@ -64,6 +65,14 @@ it like any other.
   cargo run -- qr sign-local --state <the seat left> --backup member3-backup.zkfrost --pczt sweep.pczt --out signed.pczt
   ```
 
+A signing session between two devices (`qr sign`, or `coordinate` and
+`cosign`) covers at most four spends, one per unspent note: empty a group that
+holds more notes in several transfers. OpenPGP Wallet does so since version
+2.22.1: it says how many payments stay, and the same button moves them next.
+With 2.22.0, the transfer of such an account stops with "more than 4 spends in
+one transaction" and nothing is sent: update it. `sign` and `qr sign-local`,
+which sign on one device, have no such limit.
+
 Mined on testnet on 2026-12-25, signed with version 0.3.0:
 
 - the transfer the wallet's button builds, co-signed with `qr sign`:
@@ -76,6 +85,16 @@ Mined on testnet on 2026-12-25, signed with version 0.3.0:
   with `qr sign-local`:
   `2f679d4df8f35aabf1e60669b972d9cae48dca9de97ddf22b7230c075d95625b`
   (block 4,783,959)
+
+The same day, version 0.3.0 from crates.io emptied a Mainnet group in two
+transfers:
+
+- signed by both devices:
+  [c8bf49fc…0192](https://mainnet.zcashexplorer.app/transactions/c8bf49fc1980a61c3ea6fe0006607ad592846146d16d8fbc37b6e9dfd6cf0192)
+  (block 3,714,966)
+- signed by one device and member 3's backup, as if the other device was lost:
+  [f1b4da01…122d](https://mainnet.zcashexplorer.app/transactions/f1b4da01acd599f51b924cb79ea3eb7771e4384a58f11e1ee091306106eb122d)
+  (block 3,714,978)
 
 ## How it works
 
@@ -302,14 +321,14 @@ cases, a generated passphrase for the backup written at setup, the fee
 bounded by ZIP 2009's rate, every address a PCZT names checked);
 and recovery after a lost device is in the protocol, in this tool (`qr
 recover`, `qr sign-local`, spec § 7.2) and in OpenPGP Wallet's screens since
-its version 2.18.0.
+its version 2.18.0 (on testnet only since 2.22.0).
 
-Still to do:
+The independent security audit was meant to come before a public Mainnet
+release, which is no longer planned: [docs/audit-scope.md](docs/audit-scope.md)
+stays as a description of the code.
 
-- An independent security audit: [docs/audit-scope.md](docs/audit-scope.md)
-  says what it would cover.
-- The member backup format as a ZIP, co-owned with aryaethn
-  ([zcash/zips#1432](https://github.com/zcash/zips/pull/1432)).
+Still open: the member backup format as a ZIP, co-owned with aryaethn
+([zcash/zips#1432](https://github.com/zcash/zips/pull/1432)).
 
 ## License
 

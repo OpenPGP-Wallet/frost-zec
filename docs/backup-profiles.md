@@ -8,8 +8,8 @@ reasons for each choice.
 A member backup string ([backup-format.md](backup-format.md),
 [zcash/zips#1432](https://github.com/zcash/zips/pull/1432)) holds a member's
 signing share and `sk` in clear. The string is the common format; a profile is
-how a user keeps it. OpenPGP Wallet will offer two, and frost-zec will
-implement both, so another wallet can read what this one writes.
+how a user keeps it. frost-zec implements two, so another wallet can read what
+it writes; OpenPGP Wallet opens the first one when it recovers an account.
 
 ## Profile 1: a passphrase-encrypted file
 
