@@ -1,7 +1,8 @@
 # One vault, two implementations: the interop format (v0)
 
 Status: test format, used for an interop test with [Zafe](https://github.com/zafe-cash/zafe). Not a
-proposal for a standard, and not meant for real funds beyond small test amounts.
+proposal for a standard, and not to be deployed (README, "Do not deploy"): since version 0.3.0,
+`interop dkg` creates vaults on testnet only.
 
 The goal is a FROST vault for shielded ZEC whose members run different software: they create the
 keys together, then any `t` of them sign a spend, each one checking the transaction with its own
@@ -27,10 +28,11 @@ kind it does not expect.
 
 ## Key generation (Zafe's key profile)
 
-The members first agree, out of band, on the network (`main` or `test`), a 16-byte `vault_id`
-chosen by one of them, the threshold `t` and the number of members `n`. Key generation is the
-three-part FROST DKG, plus the agreement on `sk` that Zafe uses (Zafe `spec.md` § 7.4). Every hash
-below is BLAKE2b-256 with the given 16-byte personalization, and integers are little-endian.
+The members first agree, out of band, on the network (`test`; `main` is refused since version
+0.3.0), a 16-byte `vault_id` chosen by one of them, the threshold `t` and the number of members
+`n`. Key generation is the three-part FROST DKG, plus the agreement on `sk` that Zafe uses (Zafe
+`spec.md` § 7.4). Every hash below is BLAKE2b-256 with the given 16-byte personalization, and
+integers are little-endian.
 
 **Identifier.** Each member has a 32-byte identity key (Zafe: the member's Ed25519 key; frost-zec,
 which has no messaging layer, uses 32 random bytes). Its FROST identifier is

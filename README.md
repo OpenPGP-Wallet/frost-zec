@@ -29,7 +29,8 @@ as the coordinator, with this tool as the test co-signer, and
 [docs/guide.md](docs/guide.md) walks through a complete spend.
 
 > **Prototype.** The key shares and `sk` are stored unencrypted in `data/` to
-> keep the code easy to read. Only use it with amounts you can afford to lose.
+> keep the code easy to read. Use it on testnet only, except to move funds out
+> of an existing Mainnet group.
 
 ## Moving funds out of a Mainnet group
 
@@ -63,6 +64,13 @@ it like any other.
   ```bash
   cargo run -- qr sign-local --state <the seat left> --backup member3-backup.zkfrost --pczt sweep.pczt --out signed.pczt
   ```
+
+A signing session between two devices (`qr sign`, or `coordinate` and
+`cosign`) covers at most four spends, one per unspent note: empty a group that
+holds more notes in several transfers. OpenPGP Wallet 2.22.0 does not do that
+yet: its button puts every note in one transfer, which then stops with "more
+than 4 spends in one transaction", and nothing is sent. `sign` and
+`qr sign-local`, which sign on one device, have no such limit.
 
 Mined on testnet on 2026-12-25, signed with version 0.3.0:
 
@@ -302,14 +310,14 @@ cases, a generated passphrase for the backup written at setup, the fee
 bounded by ZIP 2009's rate, every address a PCZT names checked);
 and recovery after a lost device is in the protocol, in this tool (`qr
 recover`, `qr sign-local`, spec § 7.2) and in OpenPGP Wallet's screens since
-its version 2.18.0.
+its version 2.18.0 (on testnet only since 2.22.0).
 
-Still to do:
+The independent security audit was meant to come before a public Mainnet
+release, which is no longer planned: [docs/audit-scope.md](docs/audit-scope.md)
+stays as a description of the code.
 
-- An independent security audit: [docs/audit-scope.md](docs/audit-scope.md)
-  says what it would cover.
-- The member backup format as a ZIP, co-owned with aryaethn
-  ([zcash/zips#1432](https://github.com/zcash/zips/pull/1432)).
+Still open: the member backup format as a ZIP, co-owned with aryaethn
+([zcash/zips#1432](https://github.com/zcash/zips/pull/1432)).
 
 ## License
 

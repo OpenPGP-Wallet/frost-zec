@@ -195,10 +195,10 @@ one and move the funds to it (spec § 7.2). With the test co-signer:
 > `frost-zec qr info --state my-cosigner` shows (README, "Usage").
 
 - **The wallet's computer is lost:** on the new computer, OpenPGP Wallet
-  2.18.0 or later restores member 3 and pairs with the co-signer, which
-  describes the old account; the wallet checks it against the backup before it
-  goes on. Then the old account's funds are moved to the new one, signed by
-  member 3 and the co-signer:
+  (2.22.0 or later, see above) restores member 3 and pairs with the co-signer,
+  which describes the old account; the wallet checks it against the backup
+  before it goes on. Then the old account's funds are moved to the new one,
+  signed by member 3 and the co-signer:
 
   1. In the FROST tab, click **Recover on testnet…**, pick member 3's backup
      file (`member3-backup.zkfrost`) and type its passphrase.
@@ -262,6 +262,6 @@ account's viewing key too, so a co-signer cannot describe another account.
 
 ## What to report
 
-For Milestone 1, please send the transaction id(s) (the wallet's **Copy the
-transaction ID** button), the network, how long each part took, and anything
-in this guide that was unclear or wrong.
+If something in this guide is unclear or wrong, please open an issue. If a
+send is involved, add its transaction id (the wallet's **Copy the transaction
+ID** button) and the network.
