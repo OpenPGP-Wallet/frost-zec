@@ -49,7 +49,7 @@ you control, with the same commands as any spend. Once installed, the tool is
 zcash-devtool, `pczt create-max` builds a transfer of the whole balance; prove
 it like any other.
 
-- the FROST account of OpenPGP Wallet: from version 2.22.0 on, "Move
+- the FROST account of OpenPGP Wallet: with version 2.22.1 or later, "Move
   everything to my ZEC account" on its card builds the transfer, and this tool
   co-signs it with `qr sign`;
 - a group made with `keygen`: build the PCZT with zcash-devtool (see
@@ -67,10 +67,11 @@ it like any other.
 
 A signing session between two devices (`qr sign`, or `coordinate` and
 `cosign`) covers at most four spends, one per unspent note: empty a group that
-holds more notes in several transfers. OpenPGP Wallet 2.22.0 does not do that
-yet: its button puts every note in one transfer, which then stops with "more
-than 4 spends in one transaction", and nothing is sent. `sign` and
-`qr sign-local`, which sign on one device, have no such limit.
+holds more notes in several transfers. OpenPGP Wallet does so since version
+2.22.1: it says how many payments stay, and the same button moves them next.
+With 2.22.0, the transfer of such an account stops with "more than 4 spends in
+one transaction" and nothing is sent: update it. `sign` and `qr sign-local`,
+which sign on one device, have no such limit.
 
 Mined on testnet on 2026-12-25, signed with version 0.3.0:
 

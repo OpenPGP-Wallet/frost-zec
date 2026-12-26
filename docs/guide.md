@@ -21,10 +21,11 @@ for ZCG grant #490, Milestone 1.
 
 ## What you need
 
-- OpenPGP Wallet 2.22.0 or later, with a wallet created
+- OpenPGP Wallet 2.22.1 or later, with a wallet created
   ([releases](https://github.com/OpenPGP-Wallet/openpgp-wallet/releases)).
-  Version 2.21.0 still offers new accounts on Mainnet, and earlier ones do not
-  know NU8, which both networks require since December 2026.
+  Version 2.22.0 cannot empty an account that holds more than four payments,
+  2.21.0 still offers new accounts on Mainnet, and earlier ones do not know
+  NU8, which both networks require since December 2026.
 - The co-signer, version 0.3.0 or later (it knows NU8), installed with a Rust
   toolchain:
 
@@ -195,7 +196,7 @@ one and move the funds to it (spec § 7.2). With the test co-signer:
 > `frost-zec qr info --state my-cosigner` shows (README, "Usage").
 
 - **The wallet's computer is lost:** on the new computer, OpenPGP Wallet
-  (2.22.0 or later, see above) restores member 3 and pairs with the co-signer,
+  (2.22.1 or later, see above) restores member 3 and pairs with the co-signer,
   which describes the old account; the wallet checks it against the backup
   before it goes on. Then the old account's funds are moved to the new one,
   signed by member 3 and the co-signer:
@@ -213,7 +214,8 @@ one and move the funds to it (spec § 7.2). With the test co-signer:
   3. Once the old account's card is synced, click **Move everything to the new
      account…**; the co-signer signs with its old folder:
      `frost-zec qr sign --as cosigner --state my-cosigner --via clipboard`.
-  4. When the transfer is mined, remove the old account from its card.
+     If payments stay in the old account, the wallet says so: do it again.
+  4. When the last transfer is mined, remove the old account from its card.
 
   Between two `frost-zec` processes, without the wallet:
 
