@@ -20,3 +20,5 @@ reddsa = { version = "=0.5.2", features = ["frost"] }
 serde_json = "1"
 zcash_address = "=0.14.0"
 zcash_protocol = "=0.11.0"
+# Used by src/keys.rs, which this tool includes.
+zeroize = "1"
