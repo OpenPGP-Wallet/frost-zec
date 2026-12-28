@@ -99,7 +99,7 @@ fn group_fvk(derivation: Derivation, sk: &[u8; 32], ak: &[u8; 32]) -> Result<Gro
     match derivation {
         Derivation::Zip2005 => {
             let keys = frost_zec_keys::derive(sk, ak).map_err(|e| anyhow!("{e}"))?;
-            Ok(GroupFvk { fvk: keys.fvk, qsk_qk: Some((keys.qsk, keys.qk)) })
+            Ok(GroupFvk { fvk: keys.fvk, qsk_qk: Some((*keys.qsk, *keys.qk)) })
         }
         Derivation::Legacy => {
             // nk = H^nk(sk), rivk = H^rivk(sk), with the group key as ak.
